@@ -1,0 +1,119 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Kohra Chain-Stop. Live fog-queue warnings (simulated traffic).
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [arm64]
+    CodeUri: src/
+    MemorySize: 256
+    Timeout: 15
+
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:  # caps cost if the URL leaks
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+      CorsConfiguration:
+        AllowOrigins: ["*"]
+        AllowMethods: [GET, POST]
+        AllowHeaders: [content-type, x-kohra-secret]
+
+  PositionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: vid, AttributeType: S}
+        - {AttributeName: t, AttributeType: N}
+      KeySchema:
+        - {AttributeName: vid, KeyType: HASH}
+        - {AttributeName: t, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  WarningsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: incident_id, AttributeType: S}
+        - {AttributeName: vid, AttributeType: S}
+      KeySchema:
+        - {AttributeName: incident_id, KeyType: HASH}
+        - {AttributeName: vid, KeyType: RANGE}
+
+  Tracker:
+    Type: AWS::Location::Tracker
+    Properties:
+      TrackerName: kohra-tracker
+      PositionFiltering: TimeBased
+
+  Zones:
+    Type: AWS::Location::GeofenceCollection
+    Properties:
+      CollectionName: kohra-zones
+
+  TrackerZonesLink:
+    Type: AWS::Location::TrackerConsumer
+    Properties:
+      TrackerName: !Ref Tracker
+      ConsumerArn: !GetAtt Zones.Arn
+
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers/ingest.handler
+      Environment:
+        Variables:
+          POSITIONS_TABLE: !Ref PositionsTable
+          TRACKER_NAME: !Ref Tracker
+      Policies:
+        - DynamoDBWritePolicy: {TableName: !Ref PositionsTable}
+        - SSMParameterReadPolicy: {ParameterName: kohra/ingest/shared_secret}
+        - Statement:
+            - Effect: Allow
+              Action: geo:BatchUpdateDevicePosition
+              Resource: !GetAtt Tracker.Arn
+      Events:
+        Post:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: /positions, Method: POST}
+
+  WarnFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers/warn.handler
+      Environment:
+        Variables:
+          WARNINGS_TABLE: !Ref WarningsTable
+          DRIVER_VID: "027"
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref WarningsTable}
+        - SSMParameterReadPolicy: {ParameterName: kohra/telegram/*}
+        - Statement:
+            - Effect: Allow
+              Action: polly:SynthesizeSpeech
+              Resource: "*"
+      Events:
+        GeofenceEnter:
+          Type: EventBridgeRule
+          Properties:
+            Pattern:
+              source: [aws.geo]
+              detail-type: [Location Geofence Event]
+              resources: [!GetAtt Zones.Arn]
+              detail:
+                EventType: [ENTER]
+
+Outputs:
+  ApiUrl:
+    Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"
+  PositionsTable:
+    Value: !Ref PositionsTable
+  WarningsTable:
+    Value: !Ref WarningsTable
+  WarnFunction:
+    Value: !Ref WarnFunction
