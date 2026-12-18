@@ -1,5 +1,6 @@
 import pytest
 
+from rules.config import MAX_BATCH
 from rules.ingest import parse_positions
 from rules.warning import caption, hindi_text, rounded_km, should_warn
 
@@ -26,7 +27,7 @@ def test_connected_must_be_true_not_truthy():
     {"positions": [{**GOOD, "t": "inf"}]},
     {"positions": [{**GOOD, "t": 5}]},
     {"positions": [{k: v for k, v in GOOD.items() if k != "lon"}]},
-    {"positions": [GOOD] * 1001},
+    {"positions": [GOOD] * (MAX_BATCH + 1)},
 ])
 def test_parse_rejects(bad):
     with pytest.raises((ValueError, TypeError, KeyError)):

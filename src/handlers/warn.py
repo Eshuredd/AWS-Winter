@@ -1,60 +1,89 @@
-"""The one place a warning is sent. Called by EventBridge (geofence ENTER) and, from Day 2, by the zone Lambda."""
-import json
+"""The one place a warning is sent. Called by EventBridge (geofence ENTER, rule filtered to ENTER) and by the zone
+Lambda (time-to-queue). Skips the wrong carriageway and queued vehicles, allows one warning per vehicle per incident
+(conditional write: EventBridge may deliver twice), and sends bus 027's warning to Telegram as a Hindi voice note.
+Voice clips depend only on the rounded distance, so each is made once and reused by its Telegram file ID."""
 import os
 import time
 
 import boto3
 
 from handlers import telegram
-from rules.warning import caption, hindi_text, rounded_km, should_warn
+from handlers.common import ddb, from_ddb, log, param, road, to_ddb
+from rules.warning import caption, enter_check, hindi_text, rounded_km, should_warn
 
-ssm = boto3.client("ssm")
 polly = boto3.client("polly")
-ddb = boto3.client("dynamodb")
-WARNINGS = os.environ["WARNINGS_TABLE"]
+incidents = ddb.Table(os.environ["INCIDENTS_TABLE"])
+warnings = ddb.Table(os.environ["WARNINGS_TABLE"])
 DRIVER_VID = os.environ["DRIVER_VID"]  # the one vehicle linked to the Telegram chat (bus 027)
-_params = {}
-
-
-def _param(name):
-    if name not in _params:
-        _params[name] = ssm.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"]
-    return _params[name]
+CLIPS = "_clips"                        # warnings-table partition holding {km: file_id}
 
 
 def handler(event, _ctx):
-    if "detail" in event:  # EventBridge "Location Geofence Event", rule filtered to ENTER
+    if "detail" in event:  # EventBridge "Location Geofence Event"
         d = event["detail"]
         props = d.get("PositionProperties") or {}
-        w = {"incident_id": d["GeofenceId"], "vid": d["DeviceId"], "source": "geofence",
-             "speed_kmh": float(props["speed_kmh"]) if "speed_kmh" in props else None,
-             "distance_m": 1000}  # shortcut: fixed 1 km until the zone Lambda (Day 2) supplies the distance to the tail
+        iid, vid = d["GeofenceId"], d["DeviceId"]
+        speed = float(props["speed_kmh"]) if "speed_kmh" in props else None
+        km = float(props["km"]) if "km" in props else None
+        item = incidents.get_item(Key={"id": iid}).get("Item")
+        inc = from_ddb(item) if item else None
+        cw = props.get("cw")
+        s = road()[0][cw].s_at(km) if cw in road()[0] and km is not None else None
+        if s is None:
+            return log(iid, "skip: no carriageway on the ENTER event", vid=vid, source="geofence")
+        skip, distance = enter_check(inc, cw, s, speed)
+        if skip:
+            return log(iid, f"skip: {skip}", vid=vid, source="geofence", speed_kmh=speed)
+        w = {"incident_id": iid, "vid": vid, "source": "geofence", "speed_kmh": speed, "distance_m": round(distance),
+             "km": km, "cw": cw, "tail_km": inc.get("tail_km", inc["km"])}
     else:
-        w = {**event, "source": event.get("source", "ttq")}
+        w = event
+        if not should_warn(w.get("speed_kmh")):
+            return log(w["incident_id"], "skip: queued or speed unknown", vid=w["vid"], source=w["source"])
 
-    def log(msg, **kw):
-        print(json.dumps({"incident_id": w["incident_id"], "vid": w["vid"], "source": w["source"], "msg": msg, **kw}))
+    iid, vid, now = w["incident_id"], w["vid"], int(time.time() * 1000)
+    eta = round(w["distance_m"] / (w["speed_kmh"] / 3.6), 1)
+    key = {"incident_id": iid, "vid": vid}
+    try:
+        warnings.put_item(ConditionExpression="attribute_not_exists(vid)", Item=to_ddb({
+            **key, "t": now, "source": w["source"], "speed_kmh": float(w["speed_kmh"]),
+            "distance_m": w["distance_m"], "km": w.get("km"), "eta_s": eta, "driver": vid == DRIVER_VID,
+            "clip_km": rounded_km(w["distance_m"])}))  # which spoken clip; the driver page plays the same one
+    except warnings.meta.client.exceptions.ConditionalCheckFailedException:
+        return log(iid, "skip: already warned", vid=vid, source=w["source"])
 
-    if not should_warn(w.get("speed_kmh")):
-        return log("skip: queued or speed unknown", speed_kmh=w.get("speed_kmh"))
-
-    key = {"incident_id": {"S": w["incident_id"]}, "vid": {"S": w["vid"]}}
-    try:  # one warning per vehicle per incident; EventBridge may deliver twice
-        ddb.put_item(TableName=WARNINGS, ConditionExpression="attribute_not_exists(vid)", Item={
-            **key, "t": {"N": str(int(time.time() * 1000))}, "source": {"S": w["source"]}})
-    except ddb.exceptions.ConditionalCheckFailedException:
-        return log("skip: already warned")
-
-    if w["vid"] != DRIVER_VID:
-        return log("warned (no driver chat linked)", speed_kmh=w["speed_kmh"])
+    if vid != DRIVER_VID:
+        return log(iid, "warned (no driver chat linked)", vid=vid, source=w["source"], speed_kmh=w["speed_kmh"],
+                   distance_m=w["distance_m"], eta_s=eta)
 
     km = rounded_km(w["distance_m"])
+    text = caption(km, _label(w["cw"]), w.get("tail_km"))
     try:
-        audio = polly.synthesize_speech(Engine="neural", VoiceId="Kajal", LanguageCode="hi-IN",
-                                        OutputFormat="ogg_opus", Text=hindi_text(km))["AudioStream"].read()
-        msg = telegram.send_voice(_param("/kohra/telegram/bot_token"), _param("/kohra/telegram/chat_id"), audio,
-                                  caption(km, w.get("carriageway"), w.get("chainage_km")))
+        msg, reused = _send(km, text)
     except Exception:
-        ddb.delete_item(TableName=WARNINGS, Key=key)  # free the slot so the retry can send
+        warnings.delete_item(Key=key)  # free the slot so a retry can send
         raise
-    log("warned via telegram", speed_kmh=w["speed_kmh"], km=km, message_id=msg["message_id"])
+    sent = int(time.time() * 1000)
+    warnings.update_item(Key=key, UpdateExpression="SET sent_t = :s, message_id = :m",
+                         ExpressionAttributeValues={":s": sent, ":m": msg["message_id"]})
+    log(iid, "warned via telegram", vid=vid, source=w["source"], km=km, eta_s=eta, message_id=msg["message_id"],
+        clip_reused=reused, send_ms=sent - now)
+
+
+def _label(cw):
+    return {"A2N": "Agra→Noida", "N2A": "Noida→Agra"}.get(cw, cw)
+
+
+def _send(km, text):
+    token, chat = param("/kohra/telegram/bot_token"), param("/kohra/telegram/chat_id")
+    clip = warnings.get_item(Key={"incident_id": CLIPS, "vid": f"km{km}"}).get("Item")
+    if clip:
+        try:
+            return telegram.call(token, "sendVoice", {"chat_id": chat, "voice": clip["file_id"], "caption": text}), True
+        except RuntimeError:
+            pass  # file ID no longer valid: upload a fresh clip below
+    audio = polly.synthesize_speech(Engine="neural", VoiceId="Kajal", LanguageCode="hi-IN",
+                                    OutputFormat="ogg_opus", Text=hindi_text(km))["AudioStream"].read()
+    msg = telegram.send_voice(token, chat, audio, text)
+    warnings.put_item(Item={"incident_id": CLIPS, "vid": f"km{km}", "file_id": msg["voice"]["file_id"]})
+    return msg, False

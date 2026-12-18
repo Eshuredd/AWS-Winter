@@ -1,0 +1,229 @@
+// Shared views: the Amazon Location map and the lane view canvas. Used by both panels.
+import { sRange } from "./road.js";
+
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+function stretchFeatures(road, stretch, padKm = 1) {
+  return {
+    type: "FeatureCollection",
+    features: Object.values(road.cws).map((cw) => {
+      const [s0, s1] = sRange(cw, stretch.kmFrom - padKm, stretch.kmTo + padKm);
+      return { type: "Feature", properties: { cw: cw.name }, geometry: { type: "LineString", coordinates: cw.line(s0, s1) } };
+    }),
+  };
+}
+
+function bounds(road, stretch) {
+  const pts = stretchFeatures(road, stretch, 0).features.flatMap((f) => f.geometry.coordinates);
+  const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
+  return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
+}
+
+/** Map with the route and a vehicle layer. Shows a skeleton while loading and a message if tiles fail. */
+export function createMap(el, cfg, road, stretch, { onLoad } = {}) {
+  const styleUrl = `https://maps.geo.${cfg.region}.amazonaws.com/v2/styles/Standard/descriptor`
+    + `?key=${encodeURIComponent(cfg.mapsKey)}&color-scheme=Dark&political-view=IND`;
+  el.classList.add("is-loading");
+  const map = new maplibregl.Map({
+    container: el, style: styleUrl, center: [77.7, 27.5], zoom: 11,
+    cooperativeGestures: true, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0,
+    attributionControl: { compact: true },
+  });
+  map.touchZoomRotate.disableRotation();
+  // Fit the stretch, but never below zoom 11: the dark style draws almost nothing out here below that.
+  // The lane view always shows the whole stretch.
+  let fitted = false;
+  const fit = (s) => {
+    const cam = el.clientWidth ? map.cameraForBounds(bounds(road, s), { padding: 24 }) : null;
+    if (!cam) return;  // hidden (mobile tab): fit once it gets a size
+    fitted = true;
+    map.jumpTo({ center: cam.center, zoom: Math.max(11, cam.zoom) });
+  };
+  fit(stretch);
+  map.on("resize", () => { if (!fitted) fit(current); });
+  // Keep the attribution collapsed to its button unless the visitor opens it (MapLibre re-expands it on
+  // every resize of a narrow map, covering it). The page footer repeats the credits.
+  map.once("load", () => {
+    const a = el.querySelector(".maplibregl-ctrl-attrib");
+    if (!a) return;
+    let userOpen = false;
+    a.querySelector(".maplibregl-ctrl-attrib-button")?.addEventListener("click", () => { userOpen = !userOpen; });
+    // only write when something is open: every write re-fires the observer
+    const close = () => {
+      if (userOpen) return;
+      if (a.classList.contains("maplibregl-compact-show")) a.classList.remove("maplibregl-compact-show");
+      if (a.hasAttribute("open")) a.removeAttribute("open");
+    };
+    new MutationObserver(close).observe(a, { attributes: true, attributeFilter: ["class", "open"] });
+    close();
+  });
+
+  let current = stretch, vehicles = { type: "FeatureCollection", features: [] }, msg = null;
+  const busMarker = new maplibregl.Marker({ element: Object.assign(document.createElement("div"), { className: "bus-marker", textContent: "Bus 027" }), anchor: "bottom", offset: [0, -6] });
+
+  map.on("style.load", () => {
+    map.addSource("route", { type: "geojson", data: stretchFeatures(road, current), attribution: "Route © OpenStreetMap contributors, ODbL" });
+    map.addLayer({ id: "route", type: "line", source: "route", paint: { "line-color": css("--n-400"), "line-width": 2, "line-opacity": 0.45 } });
+    map.addSource("vehicles", { type: "geojson", data: vehicles });
+    map.addLayer({
+      id: "vehicles", type: "circle", source: "vehicles",
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"],
+          9, ["match", ["get", "kind"], "connected", 2.5, 1.5],
+          15, ["match", ["get", "kind"], "connected", 7, 5]],
+        "circle-color": ["match", ["get", "kind"],
+          "connected", css("--accent-300"), "stopped", css("--danger"), "warned", css("--success"), css("--n-400")],
+      },
+    });
+    onLoad?.(map);
+    el.classList.remove("is-loading");
+    msg?.remove(); msg = null;
+  });
+
+  map.on("error", (e) => {
+    const status = e.error?.status;
+    if (msg || (map.isStyleLoaded() && status !== 401 && status !== 403)) return;
+    el.classList.remove("is-loading");
+    msg = document.createElement("div");
+    msg.className = "map-msg";
+    msg.innerHTML = `<p>The map didn't load${status ? ` (AWS returned ${status})` : ""}. The lane view below still shows every vehicle.</p>`;
+    const retry = Object.assign(document.createElement("button"), { className: "btn", type: "button", textContent: "Load map again" });
+    retry.onclick = () => { msg.remove(); msg = null; el.classList.add("is-loading"); map.setStyle(styleUrl, { diff: false }); };
+    msg.append(retry);
+    el.append(msg);
+  });
+
+  return {
+    map,
+    setStretch(s) {
+      current = s;
+      map.getSource("route")?.setData(stretchFeatures(road, s));
+      fit(s);
+    },
+    setVehicles(list) {
+      let bus = null;
+      vehicles = {
+        type: "FeatureCollection",
+        features: list.filter((v) => (v.bus ? ((bus = v), false) : true)).map((v) => ({
+          type: "Feature",
+          properties: { kind: v.warned ? "warned" : v.kmh < 5 ? "stopped" : v.connected ? "connected" : "car" },
+          geometry: { type: "Point", coordinates: [v.lon, v.lat] },
+        })),
+      };
+      map.getSource("vehicles")?.setData(vehicles);
+      if (bus) busMarker.setLngLat([bus.lon, bus.lat]).addTo(map); else busMarker.remove();
+    },
+  };
+}
+
+/** Lane view: both carriageways as horizontal strips, km increasing left to right (Noida left, Agra right). */
+export class LaneView {
+  constructor(canvas, road, stretch) {
+    this.c = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.road = road;
+    this.col = {
+      // ordinary vehicles darker, so dense traffic reads as shade and connected ones stand out
+      car: css("--n-500"), conn: css("--accent-300"), bus: css("--accent-500"), stop: css("--danger"), warned: css("--success"),
+      zone: css("--warning-subtle"), zoneEdge: css("--warning"), queue: css("--danger-subtle"),
+      strip: css("--n-800"), toll: css("--n-700"), tick: css("--n-500"), label: css("--n-400"), bg: css("--n-900"), text: "#fff",
+    };
+    this.font = css("--font");
+    this.setStretch(stretch);
+    new ResizeObserver(() => this.resize()).observe(canvas);
+    this.resize();
+  }
+
+  setStretch(s) {
+    this.stretch = s;
+    this.tolls = this.road.tolls.filter((z) => z.km >= s.kmFrom && z.km <= s.kmTo);
+  }
+
+  resize() {
+    const dpr = window.devicePixelRatio || 1;
+    this.w = this.c.clientWidth;
+    this.h = this.c.clientHeight;
+    this.c.width = Math.round(this.w * dpr);
+    this.c.height = Math.round(this.h * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (this.lastArgs) this.draw(...this.lastArgs);  // resizing clears a canvas
+  }
+
+  x(km) {
+    const { kmFrom, kmTo } = this.stretch;
+    return 8 + (km - kmFrom) / (kmTo - kmFrom) * (this.w - 16);
+  }
+
+  /** overlay (control centre): {cw, zoneKm: [a, b], queueKm: [tail, incident]} drawn under the vehicles. */
+  draw(vehicles = [], overlay = null) {
+    this.lastArgs = [vehicles, overlay];
+    const { ctx, w, col } = this;
+    if (!w) return;
+    const rows = { N2A: 28, A2N: 88 };  // strip centres; room above A2N for the bus label
+    ctx.clearRect(0, 0, w, this.h);
+    ctx.font = `12px ${this.font}`;
+    ctx.textBaseline = "alphabetic";
+
+    ctx.fillStyle = col.label;
+    ctx.textAlign = "left";
+    ctx.fillText("Noida→Agra  →", 0, 10);
+    ctx.fillText("Agra→Noida  ←", 0, 116);
+
+    for (const y of Object.values(rows)) {
+      ctx.fillStyle = col.strip;
+      ctx.beginPath(); ctx.roundRect(0, y - 12, w, 24, 4); ctx.fill();
+    }
+    ctx.fillStyle = col.toll;
+    for (const z of this.tolls) {
+      const cw = this.road.cws[z.cw], a = this.x(cw.km(z.s0)), b = this.x(cw.km(z.s1));
+      ctx.fillRect(Math.min(a, b), rows[z.cw] - 12, Math.max(2, Math.abs(b - a)), 24);
+    }
+
+    if (overlay) {
+      const y = rows[overlay.cw] - 12, band = ([a, b], fill) => {
+        const x0 = this.x(Math.min(a, b)), x1 = this.x(Math.max(a, b));
+        ctx.fillStyle = fill; ctx.fillRect(x0, y, Math.max(2, x1 - x0), 24);
+        return [x0, x1];
+      };
+      if (overlay.zoneKm) {
+        const [x0, x1] = band(overlay.zoneKm, col.zone);
+        ctx.fillStyle = col.zoneEdge; ctx.fillRect(x0, y, 1, 24); ctx.fillRect(x1 - 1, y, 1, 24);
+      }
+      if (overlay.queueKm) band(overlay.queueKm, col.queue);
+      if (overlay.incidentKm != null) { ctx.fillStyle = col.stop; ctx.fillRect(Math.round(this.x(overlay.incidentKm)) - 1, y - 4, 3, 32); }
+    }
+
+    // km axis between the strips; label every 1, 2 or 5 km so labels stay >= 40 px apart
+    const { kmFrom, kmTo } = this.stretch, pxPerKm = (w - 16) / (kmTo - kmFrom);
+    const every = [1, 2, 5, 10].find((k) => k * pxPerKm >= 52) ?? 10;  // "km 124" needs ~44 px
+    for (let km = Math.ceil(kmFrom); km <= kmTo; km++) {
+      const x = this.x(km);
+      ctx.fillStyle = col.tick;
+      ctx.fillRect(Math.round(x), 42, 1, km % every ? 3 : 5);
+      if (km % every === 0) {
+        ctx.fillStyle = col.label;
+        ctx.textAlign = km === Math.ceil(kmFrom) ? "left" : km + every > kmTo ? "right" : "center";
+        ctx.fillText(km === Math.ceil(kmFrom) ? `km ${km}` : String(km), ctx.textAlign === "left" ? Math.max(0, x - 1) : x, 60);
+      }
+    }
+
+    // vehicles: ordinary first, then connected, stopped and the bus on top
+    const layers = [[], [], [], [], []];
+    for (const v of vehicles) layers[v.bus ? 4 : v.warned ? 3 : v.kmh < 5 ? 2 : v.connected ? 1 : 0].push(v);
+    const style = [[col.car, 10, 2], [col.conn, 16, 2], [col.stop, 12, 3], [col.warned, 16, 3], [col.bus, 20, 4]];
+    layers.forEach((list, i) => {
+      const [color, hgt, wid] = style[i];
+      ctx.fillStyle = color;
+      for (const v of list) ctx.fillRect(Math.round(this.x(v.km) - wid / 2), rows[v.cw] - hgt / 2, wid, hgt);
+    });
+    for (const v of layers[4]) {  // label bus 027 just above its strip
+      const x = Math.min(Math.max(this.x(v.km), 24), w - 24), y = rows[v.cw] - 12;
+      ctx.font = `600 11px ${this.font}`;
+      ctx.textAlign = "center";
+      ctx.fillStyle = col.bus;
+      ctx.beginPath(); ctx.roundRect(x - 18, y - 14, 36, 15, 3); ctx.fill();
+      ctx.fillStyle = col.text;
+      ctx.fillText("027", x, y - 3);
+    }
+  }
+}

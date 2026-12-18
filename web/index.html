@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kohra Chain-Stop · fog-queue warnings on the Yamuna Expressway</title>
+  <meta name="description" content="Spots a stopped queue in vehicle positions, keeps a warning zone ahead of its tail and warns only the vehicles heading into it. Traffic on this page is simulated.">
+  <meta name="theme-color" content="#0b0f14">
+  <meta property="og:title" content="Kohra Chain-Stop">
+  <meta property="og:description" content="A fog-queue warning zone that moves back as the queue grows. Simulated traffic on the real Yamuna Expressway, built on AWS, Hindi voice warnings.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://d2r5ub5ixuzpvg.cloudfront.net/">
+  <meta property="og:image" content="https://d2r5ub5ixuzpvg.cloudfront.net/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111821'/%3E%3Crect x='6' y='10' width='20' height='3' rx='1.5' fill='%238696aa'/%3E%3Crect x='6' y='19' width='20' height='3' rx='1.5' fill='%237db3f5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css"
+        integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"
+          integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous" defer></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <h1>Kohra Chain-Stop</h1>
+      <p>Fog-queue warnings on the Yamuna Expressway · traffic is simulated</p>
+    </div>
+    <time class="clock" id="clock">--:--:-- IST</time>
+    <div class="tabs" role="tablist" aria-label="Panels">
+      <button class="tab" role="tab" id="tab-sim" data-panel="sim" aria-controls="sim" aria-selected="true">Simulator</button>
+      <button class="tab" role="tab" id="tab-cc" data-panel="cc" aria-controls="cc" aria-selected="false" tabindex="-1">Control centre</button>
+    </div>
+  </header>
+
+  <p class="fatal" id="fatal" role="alert" hidden></p>
+
+  <main class="panels" data-active="sim">
+    <section class="panel" id="sim" role="tabpanel" aria-labelledby="sim-title">
+      <div class="panel-head">
+        <h2 id="sim-title">Simulator</h2>
+        <p>Every vehicle reports its position and speed to AWS every 4 s. This panel never decides who gets warned.</p>
+      </div>
+
+      <div class="map" id="sim-map" role="img" aria-label="Map of the simulated stretch showing every vehicle"></div>
+      <canvas class="lanes" id="sim-lanes" role="img" aria-label="Lane view: both carriageways by km, every vehicle as a mark"></canvas>
+      <ul class="legend">
+        <li><span class="sw sw-car"></span>Vehicle</li>
+        <li><span class="sw sw-conn"></span>Connected: also sent to the tracker</li>
+        <li><span class="sw sw-bus"></span>Bus 027</li>
+        <li><span class="sw sw-stop"></span>Stopped: under 5 km/h</li>
+        <li id="legend-toll" hidden><span class="sw sw-toll"></span>Toll plaza</li>
+      </ul>
+
+      <dl class="stats">
+        <div><dt>Vehicles on stretch</dt><dd id="st-total">0</dd></div>
+        <div><dt>Connected</dt><dd id="st-conn">0</dd></div>
+        <div><dt>Stopped</dt><dd id="st-stop">0</dd></div>
+        <div><dt>Bus 027</dt><dd id="st-bus">Not on stretch</dd></div>
+      </dl>
+
+      <div class="actions">
+        <button class="btn" id="run" type="button" data-primary>Start traffic</button>
+        <button class="btn" id="stop" type="button" disabled>Stop a vehicle at km 127</button>
+        <button class="btn" id="bus" type="button" disabled>Bus 027 enters at km 140</button>
+      </div>
+      <p class="note" id="sim-note" aria-live="polite"></p>
+
+      <div class="settings">
+        <div class="field">
+          <label for="stretch">Stretch</label>
+          <select class="input" id="stretch">
+            <option value="crash">km 124–140 · crash site at km 127</option>
+            <option value="toll">km 88–104 · toll plaza at km 95</option>
+          </select>
+          <p class="hint" id="stretch-hint" hidden>Pause traffic to change the stretch.</p>
+        </div>
+        <div class="field">
+          <label for="flow">Flow per carriageway</label>
+          <div class="with-unit">
+            <input class="input" id="flow" type="number" inputmode="numeric" min="300" max="2400" step="100" value="1200" aria-describedby="flow-error">
+            <span>vehicles/h</span>
+          </div>
+          <p class="error" id="flow-error" hidden></p>
+        </div>
+      </div>
+
+      <p class="status" id="send-status">Paused. Nothing is sent while traffic is paused.</p>
+
+      <form class="key-form" id="key-form" novalidate hidden>
+        <div class="field">
+          <label for="key">Ingest key</label>
+          <input class="input" id="key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-hint key-error">
+          <p class="hint" id="key-hint">The value of /kohra/ingest/shared_secret in SSM. Stored only in this browser.</p>
+          <p class="error" id="key-error" hidden></p>
+        </div>
+        <button class="btn" type="submit">Save key</button>
+      </form>
+      <p class="key-saved" id="key-saved" hidden>Ingest key saved in this browser. <button class="btn-link" id="key-change" type="button">Change key</button></p>
+    </section>
+
+    <section class="panel" id="cc" role="tabpanel" aria-labelledby="cc-title">
+      <div class="panel-head">
+        <h2 id="cc-title">Control centre</h2>
+        <p>Only what AWS decided: the incident, the queue, the warning zone and who was warned.</p>
+      </div>
+      <div class="map" id="cc-map" role="img" aria-label="Map of the incident, queue and warning zone"></div>
+      <canvas class="lanes" id="cc-lanes" role="img" aria-label="Lane view of the incident, queue and warning zone by km"></canvas>
+      <ul class="legend">
+        <li><span class="sw sw-zone"></span>Warning zone</li>
+        <li><span class="sw sw-queue"></span>Queue</li>
+        <li><span class="sw sw-conn"></span>Connected, as AWS last saw it</li>
+        <li><span class="sw sw-warned"></span>Warned</li>
+        <li><span class="sw sw-bus"></span>Bus 027</li>
+      </ul>
+      <div class="cc-body" id="cc-body"></div>
+    </section>
+  </main>
+
+  <footer class="credits">Map © AWS, HERE · Route © OpenStreetMap contributors, ODbL · Traffic is simulated · <a href="driver.html" style="color: var(--accent-300)">Bus 027 driver screen</a></footer>
+</body>
+</html>

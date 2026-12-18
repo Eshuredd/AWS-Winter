@@ -1,0 +1,38 @@
+/* Kohra design tokens. Dark only: a night-fog control room. One accent (blue). */
+:root {
+  color-scheme: dark;
+
+  /* neutrals: one cool fog-blue hue (~215), lightness only */
+  --n-950: #0b0f14; --n-900: #111821; --n-850: #172030; --n-800: #1e2836;
+  --n-700: #2b3747; --n-500: #5b6b80; --n-400: #8696aa; --n-200: #c9d3df; --n-50: #eef2f6;
+
+  /* the one accent: actions, focus, connected vehicles, bus 027 */
+  --accent-300: #7db3f5; --accent-500: #2f74d0; --accent-600: #2560b0;
+
+  /* semantic, muted for dark */
+  --danger: #e5605c;  --danger-subtle: rgba(229, 96, 92, .16);  --danger-text: #f29a96;   /* incident, stopped */
+  --warning: #e3a541; --warning-subtle: rgba(227, 165, 65, .18); --warning-text: #f0c47e;  /* warning zone */
+  --success: #45b072; --success-subtle: rgba(69, 176, 114, .16); --success-text: #86d3a5;  /* delivered, closed */
+
+  /* replay chart: default categorical slots 1-2, validated on --n-850 and --n-900 (dataviz validate_palette.js) */
+  --viz-moving: #338ced; --viz-fixed: #e76624;
+
+  --border: rgba(255, 255, 255, .08);
+  --border-strong: rgba(255, 255, 255, .14);
+
+  /* type: 12 captions/axes · 14 data · 16 body/controls · 20 panel titles · 28 key numbers */
+  --t-12: .75rem; --t-14: .875rem; --t-16: 1rem; --t-20: 1.25rem; --t-28: 1.75rem;
+  --lh-tight: 1.15; --lh-body: 1.5;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; /* incident IDs only */
+
+  /* 4pt spacing */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-6: 24px; --s-8: 32px; --s-12: 48px;
+  --r-1: 4px; --r-2: 8px; --r-3: 12px;
+
+  /* dark mode lifts with lighter surfaces; this shadow is for floating things only */
+  --shadow-pop: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .35);
+
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+}

@@ -22,17 +22,35 @@ Resources:
         AllowMethods: [GET, POST]
         AllowHeaders: [content-type, x-kohra-secret]
 
-  PositionsTable:
+  # ---- data -------------------------------------------------------------------------------------
+  TicksTable:  # one item per simulator send: every vehicle placed on the road, plus its detection state
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
-        - {AttributeName: vid, AttributeType: S}
+        - {AttributeName: k, AttributeType: S}
         - {AttributeName: t, AttributeType: N}
       KeySchema:
-        - {AttributeName: vid, KeyType: HASH}
+        - {AttributeName: k, KeyType: HASH}
         - {AttributeName: t, KeyType: RANGE}
       TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  IncidentsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+        - {AttributeName: open, AttributeType: S}
+        - {AttributeName: opened_t, AttributeType: N}
+      KeySchema:
+        - {AttributeName: id, KeyType: HASH}
+      GlobalSecondaryIndexes:  # sparse: only open incidents carry `open`
+        - IndexName: OpenIndex
+          KeySchema:
+            - {AttributeName: open, KeyType: HASH}
+            - {AttributeName: opened_t, KeyType: RANGE}
+          Projection: {ProjectionType: ALL}
 
   WarningsTable:
     Type: AWS::DynamoDB::Table
@@ -45,6 +63,16 @@ Resources:
         - {AttributeName: incident_id, KeyType: HASH}
         - {AttributeName: vid, KeyType: RANGE}
 
+  ReplaysTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: incident_id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: incident_id, KeyType: HASH}
+
+  # ---- Amazon Location --------------------------------------------------------------------------
   Tracker:
     Type: AWS::Location::Tracker
     Properties:
@@ -62,17 +90,34 @@ Resources:
       TrackerName: !Ref Tracker
       ConsumerArn: !GetAtt Zones.Arn
 
+  MapsKey:  # public by design: it sits in the page; referrer-restricted and maps-only
+    Type: AWS::Location::APIKey
+    Properties:
+      KeyName: kohra-maps
+      NoExpiry: true
+      ForceUpdate: true  # the key is in use; changing its referrers needs this
+      Restrictions:
+        AllowActions: ["geo-maps:*"]
+        AllowResources: [!Sub "arn:aws:geo-maps:${AWS::Region}::provider/default"]
+        AllowReferers: ["http://localhost:8000/*", !Sub "https://${Site.DomainName}/*"]
+
+  # ---- functions --------------------------------------------------------------------------------
   IngestFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: handlers/ingest.handler
+      MemorySize: 512
       Environment:
         Variables:
-          POSITIONS_TABLE: !Ref PositionsTable
+          TICKS_TABLE: !Ref TicksTable
+          INCIDENTS_TABLE: !Ref IncidentsTable
           TRACKER_NAME: !Ref Tracker
+          STATE_MACHINE: !Ref IncidentMachine
       Policies:
-        - DynamoDBWritePolicy: {TableName: !Ref PositionsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref TicksTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref IncidentsTable}
         - SSMParameterReadPolicy: {ParameterName: kohra/ingest/shared_secret}
+        - StepFunctionsExecutionPolicy: {StateMachineName: !GetAtt IncidentMachine.Name}
         - Statement:
             - Effect: Allow
               Action: geo:BatchUpdateDevicePosition
@@ -82,15 +127,42 @@ Resources:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Path: /positions, Method: POST}
 
+  ZoneFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers/zone.handler
+      MemorySize: 512
+      Timeout: 30
+      Environment:
+        Variables:
+          TICKS_TABLE: !Ref TicksTable
+          INCIDENTS_TABLE: !Ref IncidentsTable
+          WARNINGS_TABLE: !Ref WarningsTable
+          COLLECTION: !Ref Zones
+          WARN_FN: !Ref WarnFunction
+          REPLAY_FN: !Ref ReplayFunction
+      Policies:
+        - DynamoDBReadPolicy: {TableName: !Ref TicksTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref IncidentsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref WarningsTable}
+        - LambdaInvokePolicy: {FunctionName: !Ref WarnFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref ReplayFunction}
+        - Statement:
+            - Effect: Allow
+              Action: [geo:PutGeofence, geo:BatchDeleteGeofence]
+              Resource: !GetAtt Zones.Arn
+
   WarnFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: handlers/warn.handler
       Environment:
         Variables:
+          INCIDENTS_TABLE: !Ref IncidentsTable
           WARNINGS_TABLE: !Ref WarningsTable
           DRIVER_VID: "027"
       Policies:
+        - DynamoDBReadPolicy: {TableName: !Ref IncidentsTable}
         - DynamoDBCrudPolicy: {TableName: !Ref WarningsTable}
         - SSMParameterReadPolicy: {ParameterName: kohra/telegram/*}
         - Statement:
@@ -108,12 +180,166 @@ Resources:
               detail:
                 EventType: [ENTER]
 
+  StateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers/state.handler
+      Environment:
+        Variables:
+          TICKS_TABLE: !Ref TicksTable
+          INCIDENTS_TABLE: !Ref IncidentsTable
+          WARNINGS_TABLE: !Ref WarningsTable
+          REPLAYS_TABLE: !Ref ReplaysTable
+      Policies:
+        - DynamoDBReadPolicy: {TableName: !Ref TicksTable}
+        - DynamoDBReadPolicy: {TableName: !Ref IncidentsTable}
+        - DynamoDBReadPolicy: {TableName: !Ref WarningsTable}
+        - DynamoDBReadPolicy: {TableName: !Ref ReplaysTable}
+      Events:
+        Get:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: /state, Method: GET}
+
+  ReplayFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers/replay.handler
+      MemorySize: 1024
+      Timeout: 120
+      Environment:
+        Variables:
+          TICKS_TABLE: !Ref TicksTable
+          INCIDENTS_TABLE: !Ref IncidentsTable
+          REPLAYS_TABLE: !Ref ReplaysTable
+      Policies:
+        - DynamoDBReadPolicy: {TableName: !Ref TicksTable}
+        - DynamoDBReadPolicy: {TableName: !Ref IncidentsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref ReplaysTable}
+        - SSMParameterReadPolicy: {ParameterName: kohra/ingest/shared_secret}
+      Events:
+        Post:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: /replay, Method: POST}
+
+  # ---- one Step Functions run per incident ------------------------------------------------------
+  IncidentMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: kohra-incident
+      Type: STANDARD
+      Definition:
+        Comment: "One run per incident: recompute the zone every 10 s until it closes. Hard cap 2 h (the zone Lambda closes it; the timeout is a backstop)."
+        TimeoutSeconds: 7500
+        StartAt: RecomputeZone
+        States:
+          RecomputeZone:
+            Type: Task
+            Resource: "${ZoneArn}"
+            ResultPath: $.zone
+            Retry:
+              - ErrorEquals: [States.ALL]
+                IntervalSeconds: 2
+                MaxAttempts: 2
+                BackoffRate: 2
+            Catch:  # a failed loop must not end the run: log it and try again in 10 s
+              - ErrorEquals: [States.ALL]
+                ResultPath: $.error
+                Next: Wait10s
+            Next: IsClosed
+          IsClosed:
+            Type: Choice
+            Choices:
+              - Variable: $.zone.status
+                StringEquals: closed
+                Next: Closed
+            Default: Wait10s
+          Wait10s:
+            Type: Wait
+            Seconds: 10
+            Next: RecomputeZone
+          Closed:
+            Type: Succeed
+      DefinitionSubstitutions:
+        ZoneArn: !GetAtt ZoneFunction.Arn
+      Policies:
+        - LambdaInvokePolicy: {FunctionName: !Ref ZoneFunction}
+
+  # ---- the page: S3 behind CloudFront -----------------------------------------------------------
+  SiteBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  SiteOAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: kohra-site
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  Site:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Kohra Chain-Stop page
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        PriceClass: PriceClass_200  # includes edge locations in India
+        Origins:
+          - Id: s3
+            DomainName: !GetAtt SiteBucket.RegionalDomainName
+            S3OriginConfig: {OriginAccessIdentity: ""}
+            OriginAccessControlId: !GetAtt SiteOAC.Id
+        DefaultCacheBehavior:
+          TargetOriginId: s3
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6          # Managed-CachingOptimized
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03  # Managed-SecurityHeadersPolicy
+
+  SiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SiteBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: {Service: cloudfront.amazonaws.com}
+            Action: s3:GetObject
+            Resource: !Sub "${SiteBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Site}"
+
 Outputs:
   ApiUrl:
     Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"
-  PositionsTable:
-    Value: !Ref PositionsTable
+  SiteUrl:
+    Value: !Sub "https://${Site.DomainName}"
+  SiteBucket:
+    Value: !Ref SiteBucket
+  DistributionId:
+    Value: !Ref Site
+  TicksTable:
+    Value: !Ref TicksTable
+  IncidentsTable:
+    Value: !Ref IncidentsTable
   WarningsTable:
     Value: !Ref WarningsTable
+  ReplaysTable:
+    Value: !Ref ReplaysTable
   WarnFunction:
     Value: !Ref WarnFunction
+  ZoneFunction:
+    Value: !Ref ZoneFunction
+  IngestFunction:
+    Value: !Ref IngestFunction
+  StateMachine:
+    Value: !Ref IncidentMachine

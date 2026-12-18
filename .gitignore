@@ -6,3 +6,5 @@ __pycache__/
 .DS_Store
 .env
 *.ogg
+data/osm/
+web/config.js

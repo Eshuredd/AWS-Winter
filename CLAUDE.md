@@ -26,8 +26,8 @@ template.yaml
 src/rules/        pure Python: detection, queue, zone, carriageway, warning eligibility, close. NO boto3, NO env, NO I/O.
 src/handlers/     thin Lambda handlers: parse event → call rules → talk to AWS
 tests/            pytest, tests the rules package only (no AWS, no mocks of AWS)
-web/index.html    simulator + control centre
-scripts/          one-off tools (route prep, ENTER test, drive bus 027)
+web/              index.html + sim.js (simulator), control.js (control centre), views.js (map, lane view), app.js (wiring)
+scripts/          route prep, run_sim.mjs (headless simulator), deploy_web.sh, measure.py (numbers for README), dev_server.py
 data/             route GeoJSON derived from OSM
 ```
 

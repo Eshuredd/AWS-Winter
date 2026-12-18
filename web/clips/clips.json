@@ -1,0 +1,34 @@
+{
+ "1": {
+  "hi": "सावधान! लगभग एक किलोमीटर आगे ट्रैफ़िक रुका हुआ है। अभी गाड़ी धीमी करें।",
+  "en": "Stopped traffic about 1 km ahead. Slow down now."
+ },
+ "2": {
+  "hi": "सावधान! लगभग दो किलोमीटर आगे ट्रैफ़िक रुका हुआ है। अभी गाड़ी धीमी करें।",
+  "en": "Stopped traffic about 2 km ahead. Slow down now."
+ },
+ "3": {
+  "hi": "सावधान! लगभग तीन किलोमीटर आगे ट्रैफ़िक रुका हुआ है। अभी गाड़ी धीमी करें।",
+  "en": "Stopped traffic about 3 km ahead. Slow down now."
+ },
+ "4": {
+  "hi": "सावधान! लगभग चार किलोमीटर आगे ट्रैफ़िक रुका हुआ है। अभी गाड़ी धीमी करें।",
+  "en": "Stopped traffic about 4 km ahead. Slow down now."
+ },
+ "5": {
+  "hi": "सावधान! लगभग पाँच किलोमीटर आगे ट्रैफ़िक रुका हुआ है। अभी गाड़ी धीमी करें।",
+  "en": "Stopped traffic about 5 km ahead. Slow down now."
+ },
+ "6": {
+  "hi": "सावधान! लगभग छह किलोमीटर आगे ट्रैफ़िक रुका हुआ है। अभी गाड़ी धीमी करें।",
+  "en": "Stopped traffic about 6 km ahead. Slow down now."
+ },
+ "7": {
+  "hi": "सावधान! लगभग सात किलोमीटर आगे ट्रैफ़िक रुका हुआ है। अभी गाड़ी धीमी करें।",
+  "en": "Stopped traffic about 7 km ahead. Slow down now."
+ },
+ "8": {
+  "hi": "सावधान! लगभग आठ किलोमीटर आगे ट्रैफ़िक रुका हुआ है। अभी गाड़ी धीमी करें।",
+  "en": "Stopped traffic about 8 km ahead. Slow down now."
+ }
+}
