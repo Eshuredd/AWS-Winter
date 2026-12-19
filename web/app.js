@@ -92,7 +92,7 @@ const status = (text, tone = "") => { const el = $("#send-status"); el.textConte
 runBtn.addEventListener("click", () => {
   running = !running;
   if (!running) status("Paused. Nothing is sent while traffic is paused.");
-  else if (!sessionStorage.getItem(KEY_STORE)) status("Traffic is running but not sent: save the ingest key below.", "warn");
+  else if (!sessionStorage.getItem(KEY_STORE)) { status("Traffic is running here but not sent: save the ingest key below.", "warn"); $("#owner").open = true; }
   else status("Running. First send within 4 s.");
   renderControls();
 });
@@ -151,6 +151,7 @@ function renderKey(error = "") {
   keyErr.textContent = error;
   keyInput.setAttribute("aria-invalid", !!error);
   if (error) {
+    $("#owner").open = true;
     keyInput.classList.remove("shake"); void keyInput.offsetWidth; keyInput.classList.add("shake");
   }
 }

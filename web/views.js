@@ -185,6 +185,7 @@ export class LaneView {
     }
 
     if (overlay) {
+      ctx.globalAlpha = overlay.muted ? 0.5 : 1;  // a closed incident: last zone and queue, muted
       const y = rows[overlay.cw] - 12, band = ([a, b], fill) => {
         const x0 = this.x(Math.min(a, b)), x1 = this.x(Math.max(a, b));
         ctx.fillStyle = fill; ctx.fillRect(x0, y, Math.max(2, x1 - x0), 24);
@@ -211,6 +212,7 @@ export class LaneView {
         ctx.fillStyle = col.stop; ctx.fillRect(x0, y, 2, 24); ctx.fillRect(x0 + wq - 2, y, 2, 24);
       }
       if (overlay.incidentKm != null) { ctx.fillStyle = col.stop; ctx.fillRect(Math.round(this.x(overlay.incidentKm)) - 1, y - 4, 3, 32); }
+      ctx.globalAlpha = 1;
     }
 
     // km axis between the strips; label every 1, 2 or 5 km so labels stay >= 40 px apart

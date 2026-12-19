@@ -129,6 +129,9 @@ select.input {
 .with-unit { position: relative; }
 .with-unit .input { padding-right: 96px; font-variant-numeric: tabular-nums; }
 .with-unit span { position: absolute; right: var(--s-3); top: 50%; translate: 0 -50%; font-size: var(--t-14); color: var(--n-400); pointer-events: none; }
+.owner { font-size: var(--t-14); }
+.owner summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accent-300); }
+.owner[open] summary { margin-bottom: var(--s-2); }
 .key-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); align-items: end; }
 .key-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-3); font-size: var(--t-14); color: var(--n-400); }
 

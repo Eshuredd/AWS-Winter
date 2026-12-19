@@ -3,6 +3,7 @@
 const POLL_MS = 2000;
 const HOLD_MS = 8000;  // a change stays highlighted this long: about 1 s of video at ×8
 const fmtTime = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+const fmtDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
 const fmtInt = new Intl.NumberFormat("en-IN");
 const fmt1 = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
 const fmtKm = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -67,14 +68,16 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
       return;
     }
     const age = last.tick_t ? Math.max(0, last.now - last.tick_t) : null;
-    parts.fresh.dataset.tone = error ? "error" : age === null || age > 30_000 ? "warn" : "";
+    const inc = last.incidents[0];
+    // no traffic is a normal state for a visitor, not a warning: say what is on screen instead
+    parts.fresh.dataset.tone = error ? "error" : "";
     parts.fresh.textContent = error
       ? `Can't reach AWS (${error}). Showing what AWS reported at ${at(lastOk)} IST; retrying every 2 s.`
       : age === null || age > 30_000
-        ? `AWS has received no positions ${age === null ? "yet" : `since ${at(last.tick_t)} IST`}. Start traffic in the simulator.`
+        ? inc ? `No traffic is running. Showing the last recorded incident, opened ${fmtDay.format(inc.opened_t)} IST.`
+          : `AWS has received no positions ${age === null ? "yet" : `since ${at(last.tick_t)} IST`}. Start traffic in the simulator.`
         : `AWS last received positions at ${at(last.tick_t)} IST · ${fmtInt.format(last.vehicles_seen)} vehicles placed on the road, ${last.connected.length} connected.`;
 
-    const inc = last.incidents[0];
     drawOverlays(inc);
     set(parts.mid, midHtml(inc));
     if (!inc) {
@@ -271,33 +274,41 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
 
   // ---- map and lane view: zone, queue, incident point, connected vehicles as AWS last saw them ----
   function drawOverlays(inc) {
-    const live = inc && inc.status !== "closed" ? inc : null;
+    // a closed incident keeps its last zone and queue, drawn muted and labelled, so a visitor sees what happened
+    const live = inc ?? null, closed = inc?.status === "closed";
     const cw = live && road.cws[live.cw];
     const warned = new Set(inc ? inc.warnings.map((w) => w.vid) : []);
-    const vehicles = (last?.connected ?? []).map((v) => {
+    // positions older than 30 s are not "as AWS last saw it" any more: hide them rather than show a bus that left
+    const stale = !last?.tick_t || last.now - last.tick_t > 30_000;
+    const vehicles = (stale ? [] : last.connected).map((v) => {
       const c = road.cws[v.cw], p = c.at(c.sAt(v.km));
       return { id: v.vid, cw: v.cw, km: v.km, kmh: v.speed_kmh, connected: true, bus: v.vid === BUS, warned: warned.has(v.vid), lon: p.lon, lat: p.lat };
     });
-    if (live?.zone_km0 != null) {  // remember the zone's previous far edge, per incident
+    if (live?.zone_km0 != null && !closed) {  // remember the zone's previous far edge, per incident
       if (zoneStep.id !== live.id) Object.assign(zoneStep, { id: live.id, km0: live.zone_km0, prev: null });
       else if (zoneStep.km0 !== live.zone_km0) Object.assign(zoneStep, { km0: live.zone_km0, prev: zoneStep.km0 });
     }
     lanes.draw(vehicles, live && live.zone_km0 != null ? {
-      cw: live.cw, zoneKm: [live.zone_km0, live.zone_km1], queueKm: [live.tail_km, live.km], incidentKm: live.km, prevZoneKm0: zoneStep.prev,
-    } : live ? { cw: live.cw, incidentKm: live.km } : null);
+      cw: live.cw, zoneKm: [live.zone_km0, live.zone_km1], queueKm: [live.tail_km, live.km], incidentKm: live.km,
+      prevZoneKm0: closed || zoneStep.id !== live.id ? null : zoneStep.prev, muted: closed,
+    } : live ? { cw: live.cw, incidentKm: live.km, muted: closed } : null);
     map.setVehicles(vehicles);
     const m = map.map, line = (km0, km1) => {
       const s0 = cw.sAt(km0), s1 = cw.sAt(km1);
       return { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: cw.line(Math.min(s0, s1), Math.max(s0, s1)) } };
     };
     const empty = { type: "FeatureCollection", features: [] };
+    if (m.getLayer("zone")) {
+      m.setPaintProperty("zone", "line-opacity", closed ? 0.3 : 0.6);
+      m.setPaintProperty("queue", "line-opacity", closed ? 0.4 : 0.8);
+    }
     m.getSource("zone")?.setData(live && live.zone_km0 != null ? line(live.zone_km0, live.zone_km1) : empty);
     m.getSource("queue")?.setData(live && live.tail_km != null && Math.abs(live.km - live.tail_km) > 0.005 ? line(live.tail_km, live.km) : empty);
     const p = live && cw.at(cw.sAt(live.km));
     m.getSource("incident")?.setData(p ? { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [p.lon, p.lat] } } : empty);
-    tag(tags.zone, live && live.zone_km0 != null && cw.at(cw.sAt(live.zone_km0)), "Warning zone");
-    tag(tags.queue, live && live.tail_km != null && live.queue_m && cw.at(cw.sAt(live.tail_km)), `Queue ${fmtInt.format(live?.queue_m ?? 0)} m`);
-    if (live && live.zone_km0 != null) follow(live, line(live.zone_km0, live.km).geometry.coordinates);
+    tag(tags.zone, live && live.zone_km0 != null && cw.at(cw.sAt(live.zone_km0)), closed ? `Last zone, closed ${at(live.closed_t)}` : "Warning zone");
+    tag(tags.queue, live && live.tail_km != null && live.queue_m && cw.at(cw.sAt(live.tail_km)), `${closed ? "Last queue" : "Queue"} ${fmtInt.format(live?.queue_m ?? 0)} m`);
+    if (live && live.zone_km0 != null && !(closed && fittedFor === live.id)) follow(live, line(live.zone_km0, live.km).geometry.coordinates);  // a closed zone is fitted once
   }
 
   // text on the map itself, so zone and queue never rely on colour alone

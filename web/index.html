@@ -91,6 +91,8 @@
 
       <p class="status" id="send-status" role="status">Paused. Nothing is sent while traffic is paused.</p>
 
+      <details class="owner" id="owner">
+      <summary>Send positions to AWS (owner's ingest key)</summary>
       <form class="key-form" id="key-form" novalidate hidden>
         <div class="field">
           <label for="key">Ingest key</label>
@@ -101,6 +103,7 @@
         <button class="btn" type="submit">Save key</button>
       </form>
       <p class="key-saved" id="key-saved" hidden>Ingest key saved for this tab. <button class="btn-link" id="key-change" type="button">Change key</button></p>
+      </details>
     </section>
 
     <section class="panel" id="cc" role="tabpanel" aria-labelledby="cc-title">
