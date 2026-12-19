@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: blob:; worker-src blob:; child-src blob:; connect-src 'self' https://*.execute-api.ap-south-1.amazonaws.com https://maps.geo.ap-south-1.amazonaws.com; base-uri 'none'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kohra Chain-Stop · fog-queue warnings on the Yamuna Expressway</title>
   <meta name="description" content="Spots a stopped queue in vehicle positions, keeps a warning zone ahead of its tail and warns only the vehicles heading into it. Traffic on this page is simulated.">
@@ -45,7 +46,7 @@
         <p>Every vehicle reports its position and speed to AWS every 4 s. This panel never decides who gets warned.</p>
       </div>
 
-      <div class="map" id="sim-map" role="img" aria-label="Map of the simulated stretch showing every vehicle"></div>
+      <div class="map" id="sim-map" role="region" aria-label="Map of the simulated stretch showing every vehicle"></div>
       <canvas class="lanes" id="sim-lanes" role="img" aria-label="Lane view: both carriageways by km, every vehicle as a mark"></canvas>
       <ul class="legend">
         <li><span class="sw sw-car"></span>Vehicle</li>
@@ -84,11 +85,11 @@
             <input class="input" id="flow" type="number" inputmode="numeric" min="300" max="2400" step="100" value="1200" aria-describedby="flow-error">
             <span>vehicles/h</span>
           </div>
-          <p class="error" id="flow-error" hidden></p>
+          <p class="error" id="flow-error" role="alert" hidden></p>
         </div>
       </div>
 
-      <p class="status" id="send-status">Paused. Nothing is sent while traffic is paused.</p>
+      <p class="status" id="send-status" role="status">Paused. Nothing is sent while traffic is paused.</p>
 
       <form class="key-form" id="key-form" novalidate hidden>
         <div class="field">
@@ -99,7 +100,7 @@
         </div>
         <button class="btn" type="submit">Save key</button>
       </form>
-      <p class="key-saved" id="key-saved" hidden>Ingest key saved in this browser. <button class="btn-link" id="key-change" type="button">Change key</button></p>
+      <p class="key-saved" id="key-saved" hidden>Ingest key saved for this tab. <button class="btn-link" id="key-change" type="button">Change key</button></p>
     </section>
 
     <section class="panel" id="cc" role="tabpanel" aria-labelledby="cc-title">
@@ -107,7 +108,8 @@
         <h2 id="cc-title">Control centre</h2>
         <p>Only what AWS decided: the incident, the queue, the warning zone and who was warned.</p>
       </div>
-      <div class="map" id="cc-map" role="img" aria-label="Map of the incident, queue and warning zone"></div>
+      <div class="cc-top" id="cc-top"></div>
+      <div class="map" id="cc-map" role="region" aria-label="Map of the incident, queue and warning zone"></div>
       <canvas class="lanes" id="cc-lanes" role="img" aria-label="Lane view of the incident, queue and warning zone by km"></canvas>
       <ul class="legend">
         <li><span class="sw sw-zone"></span>Warning zone</li>

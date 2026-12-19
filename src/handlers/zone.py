@@ -58,7 +58,7 @@ def handler(event, _ctx):
             inc.update(status="confirmed", confirmed_t=now)
             log(iid, "incident confirmed", stopped=inc["stopped"])
 
-        warned = {w["vid"]: from_ddb(w) for w in warnings.query(KeyConditionExpression=Key("incident_id").eq(iid))["Items"]}
+        warned = {w["vid"]: from_ddb(w) for w in warnings.query(KeyConditionExpression=Key("incident_id").eq(iid), ConsistentRead=True)["Items"]}
         by_vid = {v["vid"]: v for v in on_cw}
         for vid, d, secs in time_to_queue_targets(on_cw, inc["cw"], tail, g):
             if vid in warned:
@@ -104,6 +104,7 @@ def handler(event, _ctx):
             geo.batch_delete_geofence(CollectionName=COLLECTION, GeofenceIds=[iid])
         except geo.exceptions.ResourceNotFoundException:
             pass
-        lam.invoke(FunctionName=REPLAY_FN, InvocationType="Event", Payload=json.dumps({"incident_id": iid}))
     incidents.put_item(Item=to_ddb(inc))
+    if inc["status"] == "closed":  # after the save, so the replay reads the closed incident and its closed_t
+        lam.invoke(FunctionName=REPLAY_FN, InvocationType="Event", Payload=json.dumps({"incident_id": iid}))
     return {"status": inc["status"]}

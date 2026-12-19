@@ -30,8 +30,9 @@ setInterval(tick, 1000);
   tabs.forEach((t, i) => {
     t.addEventListener("click", () => select(t));
     t.addEventListener("keydown", (e) => {
-      const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-      if (!d) return;
+      const d = { ArrowRight: 1, ArrowLeft: -1, Home: -i, End: tabs.length - 1 - i }[e.key];
+      if (d === undefined) return;
+      e.preventDefault();
       const next = tabs[(i + d + tabs.length) % tabs.length];
       select(next); next.focus();
     });
@@ -58,7 +59,7 @@ const lanes = new LaneView($("#sim-lanes"), road, stretch);
 const simMap = createMap($("#sim-map"), CONFIG, road, stretch);
 const ccLanes = new LaneView($("#cc-lanes"), road, stretch);
 const ccMap = createMap($("#cc-map"), CONFIG, road, stretch);
-startControlCentre($("#cc-body"), CONFIG, { road, map: ccMap, lanes: ccLanes, getKey: () => localStorage.getItem(KEY_STORE) });
+startControlCentre($("#cc-top"), $("#cc-body"), CONFIG, { road, map: ccMap, lanes: ccLanes, getKey: () => sessionStorage.getItem(KEY_STORE) });
 
 const runBtn = $("#run"), stopBtn = $("#stop"), busBtn = $("#bus"), stretchSel = $("#stretch");
 
@@ -91,7 +92,7 @@ const status = (text, tone = "") => { const el = $("#send-status"); el.textConte
 runBtn.addEventListener("click", () => {
   running = !running;
   if (!running) status("Paused. Nothing is sent while traffic is paused.");
-  else if (!localStorage.getItem(KEY_STORE)) status("Traffic is running but not sent: save the ingest key below.", "warn");
+  else if (!sessionStorage.getItem(KEY_STORE)) status("Traffic is running but not sent: save the ingest key below.", "warn");
   else status("Running. First send within 4 s.");
   renderControls();
 });
@@ -140,10 +141,10 @@ function checkFlow() {
 flow.addEventListener("change", checkFlow);
 flow.addEventListener("input", () => { if (flow.getAttribute("aria-invalid") === "true") checkFlow(); });
 
-// ingest key: a real form so Enter works; stored only in this browser
+// ingest key: a real form so Enter works; kept in sessionStorage, so it is gone when the tab closes
 const keyForm = $("#key-form"), keyInput = $("#key"), keyErr = $("#key-error");
 function renderKey(error = "") {
-  const has = !!localStorage.getItem(KEY_STORE);
+  const has = !!sessionStorage.getItem(KEY_STORE);
   keyForm.hidden = has && !error;
   $("#key-saved").hidden = !keyForm.hidden;
   keyErr.hidden = !error;
@@ -162,7 +163,7 @@ keyForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const v = keyInput.value.trim(), problem = keyProblem(v);
   if (problem) { renderKey(problem); keyInput.focus(); return; }
-  localStorage.setItem(KEY_STORE, v);
+  sessionStorage.setItem(KEY_STORE, v);
   keyInput.value = "";
   renderKey();
   status(running ? "Key saved. Next send within 4 s." : "Key saved. Start traffic to send positions.");
@@ -174,7 +175,7 @@ $("#key-change").addEventListener("click", () => { keyForm.hidden = false; $("#k
 async function send() {
   if (!running) return;
   if (document.hidden) return status("Paused while this tab is in the background. Keep it visible while filming.", "warn");
-  const key = localStorage.getItem(KEY_STORE);
+  const key = sessionStorage.getItem(KEY_STORE);
   if (!key) return status("Traffic is running but not sent: save the ingest key below.", "warn");
   if (inFlight) return;
   inFlight = true;
@@ -189,7 +190,7 @@ async function send() {
         signal: AbortSignal.timeout(8000),
       });
       if (res.status === 401) {
-        localStorage.removeItem(KEY_STORE);
+        sessionStorage.removeItem(KEY_STORE);
         renderKey("AWS rejected this key. Paste the value of /kohra/ingest/shared_secret again.");
         return status("AWS rejected the ingest key, so nothing was stored.", "error");
       }
@@ -209,7 +210,7 @@ async function send() {
 setInterval(send, SEND_EVERY_MS);
 
 // ---- frame loop -----------------------------------------------------------------------------
-let last = performance.now(), lastSlow = 0;
+let last = performance.now(), lastSlow = 0, hadBus = false;
 function frame(t) {
   const dt = Math.min(1, (t - last) / 1000);  // a throttled background tab simply pauses the simulation
   last = t;
@@ -220,6 +221,7 @@ function frame(t) {
     simMap.setVehicles(traffic.snapshot(true));
     renderStats();
     if (stopped && !traffic.snapshot().some((v) => v.id === stopped.id)) { stopped = null; renderControls(); }
+    if (traffic.hasBus() !== hadBus) { hadBus = !hadBus; renderControls(); }  // the bus left the stretch: it can be added again
   }
   requestAnimationFrame(frame);
 }

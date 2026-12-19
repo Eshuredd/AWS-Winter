@@ -18,10 +18,11 @@ const STATUS = {
 };
 const TRIGGER = { geofence: "Geofence ENTER", "time-to-queue": "Time to queue" };
 
-export function startControlCentre(body, cfg, { road, map, lanes, getKey }) {
-  body.innerHTML = `<p class="fresh" id="cc-fresh" aria-live="off"></p><div id="cc-main"></div>
-    <div id="cc-decisions"></div><div id="cc-warned"></div><div id="cc-replay"></div>`;
-  const $ = (id) => body.querySelector(id);
+export function startControlCentre(top, body, cfg, { road, map, lanes, getKey }) {
+  // the incident card sits above the map, so the moment AWS opens an incident is in view without scrolling
+  top.innerHTML = `<p class="fresh" id="cc-fresh" aria-live="off"></p><div id="cc-main"></div>`;
+  body.innerHTML = `<div id="cc-decisions"></div><div id="cc-warned"></div><div id="cc-replay"></div>`;
+  const $ = (id) => top.querySelector(id) ?? body.querySelector(id);
   const parts = { fresh: $("#cc-fresh"), main: $("#cc-main"), decisions: $("#cc-decisions"), warned: $("#cc-warned"), replay: $("#cc-replay") };
   let last = null, lastOk = null, error = null, replayMsg = "";
 
@@ -36,17 +37,24 @@ export function startControlCentre(body, cfg, { road, map, lanes, getKey }) {
   set(parts.main, `<div class="state" aria-busy="true"><div class="skeleton" style="width:60%"></div><div class="skeleton" style="width:40%"></div></div>`);
   addMapLayers(map.map);
 
+  // one request at a time: the next poll is scheduled when this one ends, and an answer that a newer poll
+  // (Retry, Run replay) has overtaken is dropped, so the view never jumps back to older data
+  let seq = 0, timer;
   async function poll() {
+    clearTimeout(timer);
+    const mine = ++seq;
+    let data = null, err = null;
     try {
       const res = await fetch(`${cfg.api}/state`, { signal: AbortSignal.timeout(5000), cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      last = await res.json();
-      lastOk = Date.now();
-      error = null;
+      data = await res.json();
     } catch (e) {
-      error = e.name === "TimeoutError" ? "no reply in 5 s" : e.message.startsWith("HTTP") ? e.message : "network error";
+      err = e.name === "TimeoutError" ? "no reply in 5 s" : e.message.startsWith("HTTP") ? e.message : "network error";
     }
+    if (mine !== seq) return;
+    if (data) { last = data; lastOk = Date.now(); error = null; } else error = err;
     render();
+    timer = setTimeout(poll, POLL_MS);
   }
 
   function render() {
@@ -92,7 +100,7 @@ export function startControlCentre(body, cfg, { road, map, lanes, getKey }) {
     ].filter(Boolean);
     return `<article class="inc">
       <div class="inc-head">
-        <span class="pill" data-tone="${tone}"><span class="pill-dot" aria-hidden="true"></span>${label}</span>
+        <span class="pill" data-tone="${tone}"><span class="pill-dot" aria-hidden="true"></span>${esc(label)}</span>
         <span class="id">${esc(inc.id)}</span>
       </div>
       <p class="inc-where">${CW[inc.cw]} · first stop at km ${fmtKm.format(inc.km)} · opened ${at(inc.opened_t)} IST</p>
@@ -105,7 +113,7 @@ export function startControlCentre(body, cfg, { road, map, lanes, getKey }) {
       </dl>
       ${inc.zone_km0 != null ? `<p class="zone-line"><span class="sw sw-zone" aria-hidden="true"></span>Zone from km ${fmtKm.format(inc.zone_km0)} to km ${fmtKm.format(inc.zone_km1)}, ${CW[inc.cw]} only, ending 50 m past the queue tail.</p>` : ""}
       <ul class="facts">${facts.map((f) => `<li>${f}</li>`).join("")}</ul>
-      ${others.length ? `<p class="hint">Also shown: ${others.map((o) => `<span class="id">${esc(o.id)}</span> (${o.status})`).join(", ")}.</p>` : ""}
+      ${others.length ? `<p class="hint">Also shown: ${others.map((o) => `<span class="id">${esc(o.id)}</span> (${esc(o.status)})`).join(", ")}.</p>` : ""}
     </article>`;
   }
 
@@ -124,7 +132,7 @@ export function startControlCentre(body, cfg, { road, map, lanes, getKey }) {
     return `<section class="sect">
       <h3>Every connected vehicle, and what AWS decided</h3>
       <p class="hint">Updated every 10 s by the incident's Step Functions run. Only vehicles on ${CW[inc.cw]} heading into the queue are warned.</p>
-      <div class="table-wrap"><table class="tbl">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Connected vehicles and AWS decisions"><table class="tbl">
         <thead><tr><th scope="col">Vehicle</th><th scope="col">Carriageway</th><th scope="col" class="r">km</th><th scope="col" class="r">km/h</th><th scope="col">Decision</th></tr></thead>
         <tbody>${rows}</tbody></table></div>
     </section>`;
@@ -141,7 +149,7 @@ export function startControlCentre(body, cfg, { road, map, lanes, getKey }) {
     return `<section class="sect">
       <h3>Warned vehicles</h3>
       <p class="hint">Connected vehicles on ${CW[inc.cw]} heading into the queue, once each. Warning time is measured: from the warning to the moment the vehicle reached the queue.</p>
-      ${ws.length ? `<div class="table-wrap"><table class="tbl">
+      ${ws.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Warned vehicles"><table class="tbl">
         <thead><tr><th scope="col">Vehicle</th><th scope="col">Trigger</th><th scope="col" class="r">km/h</th>
           <th scope="col" class="r">Metres to queue</th><th scope="col" class="r">Warned at</th><th scope="col" class="r">Warning, s</th></tr></thead>
         <tbody>${rows}</tbody></table></div>`
@@ -150,7 +158,9 @@ export function startControlCentre(body, cfg, { road, map, lanes, getKey }) {
     </section>`;
   }
 
+  let replayFor = null;
   function renderReplay(inc) {
+    if (replayFor !== inc.id) { replayFor = inc.id; replayMsg = ""; }
     const r = last.replay && last.replay.incident_id === inc.id ? last.replay : null;
     const canRun = !!getKey();
     const button = canRun ? `<button class="btn" type="button" data-run>${r ? "Run replay again" : "Run replay now"}</button>` : "";
@@ -169,9 +179,9 @@ export function startControlCentre(body, cfg, { road, map, lanes, getKey }) {
         : "No vehicle reached the queue in this run, so there is nothing to compare yet.";
     const row = (name, g) => g.n ? `<tr><th scope="row">${name}</th><td class="r">${g.n}</td><td class="r">${avg(g, "fixed_avg_s")}</td><td class="r">${g.fixed_zero}</td><td class="r">${avg(g, "moving_avg_s")}</td><td class="r">${g.moving_zero}</td></tr>` : "";
     const html = `<section class="sect replay">
-      <h3>${title}</h3>
+      <h3 tabindex="-1">${title}</h3>
       <p class="hint">Replay of every logged position from ${at(inc.opened_t)} to ${at(r.until_t)} (${fmtInt.format(r.ticks)} sends). Both rules see the same traffic; each vehicle that reached the queue, connected or not, gets the seconds between first entering the zone and reaching the queue. The fixed zone is drawn once, 1 km behind the first stop.</p>
-      <div class="table-wrap"><table class="tbl">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Replay summary"><table class="tbl">
         <thead><tr><th scope="col">Reached the queue</th><th scope="col" class="r">Vehicles</th><th scope="col" class="r">Fixed, avg</th><th scope="col" class="r">Fixed, 0 s</th><th scope="col" class="r">Moving, avg</th><th scope="col" class="r">Moving, 0 s</th></tr></thead>
         <tbody>${row("Before the queue passed 1 km", before)}${row("After it passed 1 km", after)}${row("All", all)}</tbody></table></div>
       ${r.vehicles?.length ? `<figure class="chart">
@@ -180,7 +190,7 @@ export function startControlCentre(body, cfg, { road, map, lanes, getKey }) {
         <div class="tooltip" hidden></div>
       </figure>
       <details><summary>Table: seconds of warning for each of the ${r.vehicles.length} vehicles</summary>
-        <div class="table-wrap tall"><table class="tbl"><thead><tr><th scope="col">Vehicle</th><th scope="col" class="r">Reached queue, min after the stop</th><th scope="col" class="r">Queue then, m</th><th scope="col" class="r">Fixed zone, s</th><th scope="col" class="r">Moving zone, s</th></tr></thead>
+        <div class="table-wrap tall" tabindex="0" role="region" aria-label="Seconds of warning for each vehicle"><table class="tbl"><thead><tr><th scope="col">Vehicle</th><th scope="col" class="r">Reached queue, min after the stop</th><th scope="col" class="r">Queue then, m</th><th scope="col" class="r">Fixed zone, s</th><th scope="col" class="r">Moving zone, s</th></tr></thead>
         <tbody>${r.vehicles.map((v) => `<tr><td class="id">${esc(v.vid)}</td><td class="r">${fmt1.format(v.arrived_s / 60)}</td><td class="r">${fmtInt.format(v.queue_m)}</td><td class="r">${fmt1.format(v.fixed_s)}</td><td class="r">${fmt1.format(v.moving_s)}</td></tr>`).join("")}</tbody></table></div>
       </details>` : ""}
       ${button}${msg}
@@ -211,6 +221,7 @@ export function startControlCentre(body, cfg, { road, map, lanes, getKey }) {
       }
       delete parts.replay.dataset.html;  // force a redraw with the message
       await poll();
+      (parts.replay.querySelector("[data-run]") ?? parts.replay.querySelector("h3"))?.focus();  // the old button was replaced
     });
   }
 
@@ -240,10 +251,13 @@ export function startControlCentre(body, cfg, { road, map, lanes, getKey }) {
   }
 
   // keep the zone and the incident in view: fit once per incident, and again whenever the zone grows out of view
-  let fittedFor = null;
+  let fittedFor = null, userMovedAt = 0;
+  map.map.on("dragstart", () => { userMovedAt = Date.now(); });
+  map.map.on("zoomstart", (e) => { if (e.originalEvent) userMovedAt = Date.now(); });
   function follow(live, coords) {
     const m = map.map;
     if (!m.getContainer().clientWidth || !coords.length) return;
+    if (fittedFor === live.id && Date.now() - userMovedAt < 30_000) return;  // leave a map the user just moved alone for 30 s
     const b = coords.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
     const view = m.getBounds();
     if (fittedFor === live.id && view.contains(b.getNorthEast()) && view.contains(b.getSouthWest())) return;
@@ -266,7 +280,6 @@ export function startControlCentre(body, cfg, { road, map, lanes, getKey }) {
   }
 
   poll();
-  setInterval(poll, POLL_MS);
   return { refresh: poll };
 }
 

@@ -24,15 +24,17 @@ def enter_check(inc, cw, s, speed_kmh, wrong_way=False):
 
 
 def rounded_km(distance_m):
-    """1..8 km, so each spoken clip is made once and reused."""
-    return min(8, max(1, round(distance_m / 1000)))
+    """0 ("just ahead", under 500 m), else whole km rounded half up, at most 8: each spoken clip is made once."""
+    return 0 if distance_m < 500 else min(8, int(distance_m / 1000 + 0.5))
 
 
 def hindi_text(km):
     # spelled out: Polly reads digits inside Hindi text unevenly
-    return f"सावधान! लगभग {_HINDI_NUM[km]} किलोमीटर आगे ट्रैफ़िक रुका हुआ है। अभी गाड़ी धीमी करें।"
+    where = "ठीक आगे" if km == 0 else f"लगभग {_HINDI_NUM[km]} किलोमीटर आगे"
+    return f"सावधान! {where} ट्रैफ़िक रुका हुआ है। अभी गाड़ी धीमी करें।"
 
 
 def caption(km, carriageway=None, chainage_km=None):
     where = "".join(f", {x}" for x in (carriageway, chainage_km and f"km {chainage_km:.0f}") if x)
-    return f"Stopped traffic about {km} km ahead{where}. Slow down now."
+    ahead = "just ahead" if km == 0 else f"about {km} km ahead"
+    return f"Stopped traffic {ahead}{where}. Slow down now."

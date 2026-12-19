@@ -18,7 +18,7 @@ Resources:
         ThrottlingBurstLimit: 20
         ThrottlingRateLimit: 10
       CorsConfiguration:
-        AllowOrigins: ["*"]
+        AllowOrigins: ["http://localhost:8000", !Sub "https://${Site.DomainName}"]  # only our page
         AllowMethods: [GET, POST]
         AllowHeaders: [content-type, x-kohra-secret]
 
@@ -97,7 +97,7 @@ Resources:
       NoExpiry: true
       ForceUpdate: true  # the key is in use; changing its referrers needs this
       Restrictions:
-        AllowActions: ["geo-maps:*"]
+        AllowActions: ["geo-maps:GetTile"]  # tiles only: no paid static maps
         AllowResources: [!Sub "arn:aws:geo-maps:${AWS::Region}::provider/default"]
         AllowReferers: ["http://localhost:8000/*", !Sub "https://${Site.DomainName}/*"]
 

@@ -14,6 +14,9 @@ replays = ddb.Table(os.environ["REPLAYS_TABLE"])
 SHOW = ("id", "vid", "cw", "km", "s", "status", "opened_t", "first_report_t", "confirmed_t", "clearing_t", "closed_t",
         "closed_reason", "tail_km", "queue_m", "zone_km0", "zone_km1", "approach_kmh", "growth_mps", "stopped",
         "geofence_updates", "updated_t", "loops", "connected_view")
+# this endpoint is public: warnings carry only what the pages draw (no Telegram message ids)
+SHOW_WARNING = ("vid", "t", "source", "speed_kmh", "distance_m", "km", "eta_s", "clip_km", "sent_t", "arrived_t",
+                "lead_s")
 
 
 def handler(_event, _ctx):
@@ -25,7 +28,7 @@ def handler(_event, _ctx):
             shown[item["id"]] = from_ddb(item)
     out = []
     for inc in sorted(shown.values(), key=lambda i: -i["opened_t"]):
-        ws = [from_ddb(w) for w in warnings.query(KeyConditionExpression=Key("incident_id").eq(inc["id"]))["Items"]]
+        ws = [{k: w[k] for k in SHOW_WARNING if k in w} for w in map(from_ddb, warnings.query(KeyConditionExpression=Key("incident_id").eq(inc["id"]))["Items"])]
         out.append({**{k: inc[k] for k in SHOW if k in inc}, "warnings": sorted(ws, key=lambda w: w["t"])})
 
     tick = latest_tick(ticks)

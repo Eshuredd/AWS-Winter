@@ -191,3 +191,9 @@ def test_draining_queue_keeps_its_tail():
 def test_gap_rule_still_applies_beyond_the_previous_tail():
     vs = [v("q1", 9_990, 0), v("q2", 9_980, 0), v("far", 9_700, 0)]
     assert queue_tail(vs, "A2N", 10_000, prev_tail=9_980) == 9_980
+
+
+def test_tail_growth_in_the_first_minute_uses_the_oldest_point():
+    """Under 60 s of history there is no point a minute back: g is measured from the first one we have."""
+    assert tail_growth([[T0, 10_000]], T0 + 20_000, 9_940) == pytest.approx(3.0)
+    assert tail_growth([[T0, 10_000]], T0, 9_940) == 0.0  # no time has passed yet

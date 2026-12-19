@@ -19,6 +19,7 @@
 
   --border: rgba(255, 255, 255, .08);
   --border-strong: rgba(255, 255, 255, .14);
+  --border-control: var(--n-500);  /* inputs and buttons: 3:1 against the panels */
 
   /* type: 12 captions/axes · 14 data · 16 body/controls · 20 panel titles · 28 key numbers */
   --t-12: .75rem; --t-14: .875rem; --t-16: 1rem; --t-20: 1.25rem; --t-28: 1.75rem;

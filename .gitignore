@@ -8,3 +8,4 @@ __pycache__/
 *.ogg
 data/osm/
 web/config.js
+.claude/settings.local.json

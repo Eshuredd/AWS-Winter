@@ -6,6 +6,7 @@
   <title>Bus 027 driver screen · Kohra Chain-Stop</title>
   <meta name="description" content="Plays bus 027's fog-queue warning out loud on this phone. Traffic is simulated.">
   <meta name="theme-color" content="#0b0f14">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self' https://*.execute-api.ap-south-1.amazonaws.com; base-uri 'none'; form-action 'none'; object-src 'none'">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111821'/%3E%3Crect x='6' y='10' width='20' height='3' rx='1.5' fill='%238696aa'/%3E%3Crect x='6' y='19' width='20' height='3' rx='1.5' fill='%237db3f5'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="app.css">
@@ -15,12 +16,14 @@
             border-radius: var(--r-3); background: var(--n-900); }
     .card h2 { font-size: var(--t-28); }
     .card .btn { width: 100%; min-height: 56px; font-size: var(--t-20); }
-    .hint { font-size: var(--t-14); color: var(--n-400); }
+    .hint { font-size: var(--t-16); color: var(--n-400); }
     .alert { background: var(--danger-subtle); box-shadow: inset 0 0 0 1px rgba(229, 96, 92, .35); }
     .alert .hi { font-size: var(--t-28); line-height: 1.3; color: var(--n-50); font-weight: 600; }
     .alert .en { font-size: var(--t-20); color: var(--danger-text); }
     .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
-    .err { font-size: var(--t-14); color: var(--warning-text); }
+    .err { font-size: var(--t-16); color: var(--warning-text); }
+    /* ending the trip is rare and silences warnings: small, last, away from Play again */
+    .card .btn.end { width: auto; min-height: 44px; font-size: var(--t-16); margin-top: var(--s-6); }
     @starting-style { .alert { opacity: 0; scale: .97; } }
     .alert { transition: opacity 250ms var(--ease-out), scale 250ms var(--ease-out); }
   </style>
@@ -42,90 +45,24 @@
       <p class="hint">Keep this page open and the phone's sound on. The screen stays awake while the trip runs.</p>
     </section>
 
-    <section class="card alert" id="alert" hidden aria-live="assertive">
+    <section class="card alert" id="alert" hidden aria-live="assertive" aria-atomic="true">
       <p class="hi" lang="hi" id="alert-hi"></p>
       <p class="en" id="alert-en"></p>
       <p class="hint" id="alert-meta"></p>
-      <button class="btn" id="replay" type="button">Play again</button>
+      <p class="err" id="play-err" hidden>The phone didn't play the warning. Tap Play again to hear it.</p>
+      <button class="btn" data-primary id="replay" type="button">Play again</button>
     </section>
 
     <section class="card" id="listen" hidden>
       <div class="row"><span class="pill" data-tone="ok"><span class="pill-dot"></span>Trip running</span>
         <span class="hint num" id="checked"></span></div>
-      <p id="status">No stopped traffic reported ahead of bus 027.</p>
+      <p id="status" tabindex="-1">No stopped traffic reported ahead of bus 027.</p>
       <p class="err" id="err" hidden role="status"></p>
-      <button class="btn" id="stop" type="button">End trip</button>
+      <button class="btn end" id="stop" type="button">End trip</button>
     </section>
   </main>
   <footer class="credits">Voice: Amazon Polly (Kajal) · Traffic is simulated · <a href="./" style="color: var(--accent-300)">Simulator and control centre</a></footer>
 
-<script type="module">
-const VID = "027";
-const POLL_MS = 2000, FRESH_MS = 180_000;  // only play a warning sent in the last 3 min; older ones are shown, not played
-const $ = (s) => document.querySelector(s);
-const time = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-setInterval(() => { $("#clock").textContent = `${time.format(Date.now())} IST`; }, 1000);
-
-let CONFIG, texts, timer, lock, current;
-try { ({ CONFIG } = await import("./config.js")); texts = await (await fetch("clips/clips.json")).json(); }
-catch { $("#start").disabled = true; $("#start").textContent = "This page is missing its config"; }
-
-const audio = new Audio();
-const played = new Set(JSON.parse(sessionStorage.getItem("kohra-played") || "[]"));
-
-$("#start").addEventListener("click", async () => {
-  audio.muted = true; audio.src = "clips/km1.mp3";  // a muted play inside the tap unlocks later plays on iOS
-  try { await audio.play(); } catch {}
-  audio.pause(); audio.muted = false;
-  $("#idle").hidden = true; $("#listen").hidden = false;
-  await keepAwake(); poll();
-});
-$("#stop").addEventListener("click", () => {
-  clearTimeout(timer); lock?.release(); lock = null;
-  $("#listen").hidden = $("#alert").hidden = true; $("#idle").hidden = false;
-});
-$("#replay").addEventListener("click", () => current && play(current.clip_km));
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("#listen").hidden) keepAwake(); });
-
-async function keepAwake() { try { lock = await navigator.wakeLock?.request("screen"); } catch {} }
-
-function play(km) { audio.src = `clips/km${km}.mp3`; audio.currentTime = 0; audio.play().catch(() => {}); }
-
-async function poll() {
-  clearTimeout(timer);
-  try {
-    const res = await fetch(`${CONFIG.api}/state`, { cache: "no-store", signal: AbortSignal.timeout(5000) });
-    if (!res.ok) throw new Error(`AWS answered ${res.status}`);
-    show(await res.json());
-    $("#err").hidden = true;
-  } catch (e) {
-    $("#err").textContent = `Can't reach AWS (${e.message}). Trying again every 2 s.`; $("#err").hidden = false;
-  }
-  if (!$("#listen").hidden) timer = setTimeout(poll, POLL_MS);
-}
-
-function show(d) {
-  $("#checked").textContent = `checked ${time.format(d.now)} IST`;
-  const hit = d.incidents.filter((i) => i.status !== "closed")
-    .map((inc) => ({ inc, w: inc.warnings.find((w) => w.vid === VID) })).find((x) => x.w);
-  if (!hit) {
-    current = null; $("#alert").hidden = true;
-    $("#status").textContent = "No stopped traffic reported ahead of bus 027.";
-    return;
-  }
-  const { inc, w } = hit;
-  const km = w.clip_km ?? Math.min(8, Math.max(1, Math.round(w.distance_m / 1000)));
-  current = { ...w, clip_km: km };
-  $("#alert-hi").textContent = texts[km].hi;
-  $("#alert-en").textContent = texts[km].en;
-  $("#alert-meta").textContent = `Warned at ${time.format(w.t)} IST, ${(w.distance_m / 1000).toFixed(1)} km before the queue · ${inc.id}`;
-  $("#status").textContent = "Stopped traffic ahead. Slow down and keep your distance.";
-  $("#alert").hidden = false;
-  if (!played.has(inc.id) && d.now - w.t < FRESH_MS) {
-    played.add(inc.id); sessionStorage.setItem("kohra-played", JSON.stringify([...played]));
-    play(km);
-  }
-}
-</script>
+<script type="module" src="driver.js"></script>
 </body>
 </html>

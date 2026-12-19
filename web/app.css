@@ -1,11 +1,12 @@
 /* Mobile first. Two panels side by side from 900px; below that, tabs. */
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 72px; }  /* focus never hides under the sticky header */
 body {
   margin: 0; min-height: 100svh;
   background: var(--n-950); color: var(--n-200);
   font: 400 var(--t-16) / var(--lh-body) var(--font);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 h1, h2, h3 { margin: 0; color: var(--n-50); font-weight: 600; line-height: var(--lh-tight); text-wrap: balance; }
 p { margin: 0; text-wrap: pretty; }
@@ -57,6 +58,10 @@ p { margin: 0; text-wrap: pretty; }
 .map-msg p { max-width: 40ch; }
 .maplibregl-ctrl-attrib { background: rgba(11, 15, 20, .75) !important; color: var(--n-400); font-size: var(--t-12); }
 .maplibregl-ctrl-attrib a { color: var(--n-200); }
+.maplibregl-ctrl-group { background: var(--n-800) !important; border: 1px solid var(--border-control); box-shadow: none !important; }
+.maplibregl-ctrl-group button { width: 36px !important; height: 36px !important; }
+.maplibregl-ctrl-group button + button { border-top-color: var(--border-control) !important; }
+.maplibregl-ctrl-group .maplibregl-ctrl-icon { filter: invert(1) brightness(.85); }
 .bus-marker {
   padding: 2px var(--s-2); border-radius: var(--r-1);
   background: var(--accent-500); color: #fff; box-shadow: var(--shadow-pop);
@@ -89,7 +94,7 @@ p { margin: 0; text-wrap: pretty; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2);
   min-height: 44px; padding: 0 var(--s-4);
-  border: 1px solid var(--border-strong); border-radius: var(--r-2);
+  border: 1px solid var(--border-control); border-radius: var(--r-2);
   background: var(--n-800); color: var(--n-50); font: 500 var(--t-16) / 1 var(--font);
   white-space: nowrap; cursor: pointer;
   transition: scale 150ms ease-out, background-color 150ms ease-out;
@@ -109,7 +114,7 @@ p { margin: 0; text-wrap: pretty; }
 .error { font-size: var(--t-12); color: var(--danger-text); }
 .input {
   width: 100%; min-height: 44px; padding: 0 var(--s-3);
-  border: 1px solid var(--border-strong); border-radius: var(--r-2);
+  border: 1px solid var(--border-control); border-radius: var(--r-2);
   background: var(--n-850); color: var(--n-50); font: 400 var(--t-16) / 1 var(--font);
 }
 .input[aria-invalid="true"] { border-color: var(--danger); }
@@ -139,7 +144,8 @@ select.input {
 .sw-zone { height: 12px; width: 12px; background: var(--warning-subtle); box-shadow: inset 1px 0 var(--warning), inset -1px 0 var(--warning); }
 .sw-queue { height: 12px; width: 12px; background: var(--danger-subtle); }
 .sw-warned { height: 16px; width: 3px; background: var(--success); }
-.cc-body { display: flex; flex-direction: column; gap: var(--s-6); }
+.cc-body, .cc-top { display: flex; flex-direction: column; gap: var(--s-6); }
+.cc-top { gap: var(--s-3); }
 .fresh { font-size: var(--t-14); color: var(--n-400); font-variant-numeric: tabular-nums; }
 .fresh[data-tone="warn"] { color: var(--warning-text); }
 .fresh[data-tone="error"] { color: var(--danger-text); }

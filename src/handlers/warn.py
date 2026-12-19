@@ -40,6 +40,10 @@ def handler(event, _ctx):
         w = event
         if not should_warn(w.get("speed_kmh")):
             return log(w["incident_id"], "skip: queued or speed unknown", vid=w["vid"], source=w["source"])
+        # an async retry can arrive minutes later: never warn about an incident that has closed since
+        item = incidents.get_item(Key={"id": w["incident_id"]}, ConsistentRead=True).get("Item")
+        if not item or item.get("status") == "closed":
+            return log(w["incident_id"], "skip: incident closed", vid=w["vid"], source=w["source"])
 
     iid, vid, now = w["incident_id"], w["vid"], int(time.time() * 1000)
     eta = round(w["distance_m"] / (w["speed_kmh"] / 3.6), 1)

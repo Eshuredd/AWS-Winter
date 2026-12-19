@@ -1,4 +1,4 @@
-"""The driver page's audio: the same Hindi warning as the Telegram voice note, one MP3 per rounded distance (1-8 km),
+"""The driver page's audio: the same Hindi warning as the Telegram voice note, one MP3 per rounded distance (0 = just ahead, 1-8 km),
 plus clips.json with the Hindi and English text. Made once with Polly (Kajal, neural, hi-IN); deploy_web.sh uploads them.
 MP3 here, not OGG/Opus, because Safari on iPhone plays MP3 everywhere.
 Run: AWS_PROFILE=sreekar AWS_REGION=ap-south-1 .venv/bin/python scripts/make_clips.py"""
@@ -16,7 +16,7 @@ out = ROOT / "web" / "clips"
 out.mkdir(exist_ok=True)
 polly = boto3.client("polly")
 texts = {}
-for km in range(1, 9):
+for km in range(0, 9):
     texts[km] = {"hi": hindi_text(km), "en": caption(km)}
     audio = polly.synthesize_speech(Engine="neural", VoiceId="Kajal", LanguageCode="hi-IN", OutputFormat="mp3",
                                     Text=hindi_text(km))["AudioStream"].read()

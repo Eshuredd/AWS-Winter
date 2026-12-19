@@ -26,7 +26,7 @@ def handler(event, _ctx):
     else:
         iid = event["incident_id"]
 
-    item = incidents.get_item(Key={"id": iid}).get("Item")
+    item = incidents.get_item(Key={"id": iid}, ConsistentRead=True).get("Item")
     if not item:
         return resp(404, {"error": "no such incident"}) if api else None
     inc = from_ddb(item)

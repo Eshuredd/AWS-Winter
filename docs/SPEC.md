@@ -104,7 +104,7 @@ Positions flow in along the top row; Step Functions keeps the zone moving in the
 | Lambda: warn | Called by EventBridge and by the zone Lambda; skips queued vehicles, blocks duplicates, sends Telegram | One place for all warning rules |
 | Lambda: replay | Runs the fixed and moving zone rules over a logged run and stores seconds of warning per vehicle | Makes the comparison deterministic and repeatable |
 | DynamoDB | All positions (with TTL), incidents, warnings sent, replay results | Conditional writes stop duplicate warnings; the re-check reads latest positions here, not from the tracker, which stores only one update per 30 s |
-| Polly | Hindi warning in the Kajal neural voice, as OGG/Opus | Telegram's sendVoice accepts OGG/Opus directly; distances are rounded (1 km, 2 km) so each clip is made once and reused by its Telegram file ID |
+| Polly | Hindi warning in the Kajal neural voice, as OGG/Opus | Telegram's sendVoice accepts OGG/Opus directly; distances are rounded (1 km, 2 km) so each clip is made once and reused by its Telegram file ID. *(Changed on purpose on 18 Dec: under 500 m it says "just ahead" instead of rounding up to "about 1 km".)* |
 | S3 + CloudFront | Hosts the page | Cheap static hosting with a public link for judges |
 | Systems Manager Parameter Store | Keeps the Telegram bot token and the shared secret | Keeps secrets out of the code and repo |
 | CloudWatch | Logs, each line tagged with the incident ID | Lets the video follow one incident through every service |

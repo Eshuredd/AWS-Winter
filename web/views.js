@@ -29,6 +29,7 @@ export function createMap(el, cfg, road, stretch, { onLoad } = {}) {
     cooperativeGestures: true, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0,
     attributionControl: { compact: true },
   });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
   map.touchZoomRotate.disableRotation();
   // Fit the stretch, but never below zoom 11: the dark style draws almost nothing out here below that.
   // The lane view always shows the whole stretch.
@@ -82,7 +83,8 @@ export function createMap(el, cfg, road, stretch, { onLoad } = {}) {
 
   map.on("error", (e) => {
     const status = e.error?.status;
-    if (msg || (map.isStyleLoaded() && status !== 401 && status !== 403)) return;
+    // a single tile or glyph failing on a working map is not "the map didn't load"
+    if (msg || (map.getSource("route") && status !== 401 && status !== 403)) return;
     el.classList.remove("is-loading");
     msg = document.createElement("div");
     msg.className = "map-msg";

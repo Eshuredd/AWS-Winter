@@ -34,7 +34,7 @@ Built solo for Bharat Builds Winter Hacks (WeMakeDevs × AWS), 17–20 Dec 2026.
    - Time-to-queue check: any connected vehicle that would reach the tail within 70 s (T plus one loop) at its closing speed, meaning its own speed plus g, is warned too. This catches fast vehicles, and vehicles a growing zone swallows.
    - Confirm (a second stop within 300 m, or 60 s still); clear (traffic passing above 30 km/h for 2 min); close 5 min later. Hard cap 2 h.
 4. **Geofence ENTER** events go through EventBridge, with a rule filtered to ENTER only, to the **warn Lambda**. The time-to-queue check calls the same Lambda. It skips the other carriageway and vehicles already queued, and it allows one warning per vehicle per incident with a DynamoDB conditional write.
-5. Bus 027's warning goes to Telegram as a **Hindi voice note**: Polly, voice Kajal, neural, hi-IN, OGG/Opus, sent with `sendVoice`. Distances are rounded to whole km, so each clip is synthesised once and then reused by its Telegram file ID. The driver screen (`driver.html`) plays the same warning out loud without a tap, after one "Start trip" tap.
+5. Bus 027's warning goes to Telegram as a **Hindi voice note**: Polly, voice Kajal, neural, hi-IN, OGG/Opus, sent with `sendVoice`. Distances are rounded to whole km (under 500 m it says "just ahead"), so each clip is synthesised once and then reused by its Telegram file ID. The driver screen (`driver.html`) plays the same warning out loud without a tap, after one "Start trip" tap.
 6. When the incident closes, the **replay Lambda** runs a fixed 1 km zone and the moving zone over the same logged positions. It reports the seconds of warning each arriving vehicle would have got from each.
 
 ```mermaid

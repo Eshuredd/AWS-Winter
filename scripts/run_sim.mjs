@@ -31,7 +31,7 @@ for (let k = 0; Date.now() - t0 < opt.minutes * 60_000; k++) {
   const tick = Date.now(), sec = (tick - t0) / 1000;
   if (opt.stop >= 0 && !stopped && sec >= opt.stop) {
     stopped = traffic.stopAt(stretch.stopCw, stretch.stopKm);
-    log(`STOP ${stopped.id} at km ${stopped.km.toFixed(2)}`);
+    log(stopped ? `STOP ${stopped.id} at km ${stopped.km.toFixed(2)}` : `no vehicle near km ${stretch.stopKm} yet; trying again next send`);
   }
   if (opt.bus >= 0 && sec >= opt.bus && !traffic.hasBus() && !opt.busAdded) {
     traffic.addBus(opt.buskm); opt.busAdded = true; log(`bus 027 enters at km ${opt.buskm ?? stretch.kmTo}`);

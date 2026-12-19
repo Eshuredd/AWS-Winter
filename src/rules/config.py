@@ -2,6 +2,8 @@
 # ingest
 POSITION_TTL_S = 2 * 24 * 3600   # ticks are kept for replays, then expire
 MAX_BATCH = 2500            # positions per ingest call: the whole simulated stretch fits in one
+MAX_CONNECTED = 50          # connected vehicles per call (spec: about 40): each goes to the paid tracker
+MAX_CLOCK_SKEW_MS = 600_000 # a position time further than this from the server clock is rejected
 STATE_MAX_AGE_MS = 30_000   # a previous tick older than this is not used for detection (simulator was paused)
 
 # placing vehicles on the road
