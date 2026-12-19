@@ -27,6 +27,9 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
   const parts = { fresh: top.querySelector("#cc-fresh"), main: top.querySelector("#cc-main"), mid, facts: body.querySelector("#cc-facts"),
     decisions: body.querySelector("#cc-decisions"), warned: body.querySelector("#cc-warned"), replay };
   let last = null, lastOk = null, error = null, replayMsg = "";
+  // the spoken texts (same as the warn Lambda's, made by scripts/make_clips.py), to show what bus 027 heard
+  let clips = null;
+  fetch("clips/clips.json").then((r) => r.json()).then((j) => { clips = j; if (last) { delete parts.facts.dataset.html; render(); } }).catch(() => {});
 
   // only touch the DOM when a section's content changed: keeps focus, scroll and open <details> stable
   const set = (el, html, after) => {
@@ -156,9 +159,13 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
       inc.approach_kmh != null && `Zone length = (approach speed ${fmt1.format(inc.approach_kmh)} km/h + queue growth ${fmt1.format(inc.growth_mps)} m/s) × 60 s + 50 m, kept within 1–8 km. Geofence moved ${inc.geofence_updates ?? 0} ${inc.geofence_updates === 1 ? "time" : "times"}.`,
     ].filter(Boolean);
     const list = (fs) => `<ul class="facts">${fs.map((f) => `<li>${f}</li>`).join("")}</ul>`;
+    const k = bus && (bus.clip_km ?? (bus.distance_m < 500 ? 0 : Math.min(8, Math.round(bus.distance_m / 1000))));
+    const said = bus && clips?.[k] ? `<figure class="voice"><blockquote lang="hi">${esc(clips[k].hi)}</blockquote>
+      <figcaption>What bus 027 heard (Amazon Polly, Kajal): “${esc(clips[k].en)}”</figcaption></figure>` : "";
     return `<section class="sect">
       ${about ? `<p class="hint">${about}</p>` : ""}
       ${list(key)}
+      ${said}
       ${more.length ? `<details><summary>Confirmation and zone size</summary>${list(more)}</details>` : ""}
       ${others.length ? `<p class="hint">Also shown: ${others.map((o) => `<span class="id">${esc(o.id)}</span> (${esc(o.status)})`).join(", ")}.</p>` : ""}
     </section>`;
@@ -229,7 +236,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
       <h3 tabindex="-1">${title}</h3>
       <p class="hint">Replay of every logged position from ${at(inc.opened_t)} to ${at(r.until_t)} (${fmtInt.format(r.ticks)} sends). Both rules see the same traffic; each vehicle that reached the queue, connected or not, gets the seconds between first entering the zone and reaching the queue. The fixed zone is drawn once, 1 km behind the first stop.</p>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Replay summary"><table class="tbl">
-        <thead><tr><th scope="col">Reached the queue</th><th scope="col" class="r">Vehicles</th><th scope="col" class="r">Fixed, avg</th><th scope="col" class="r">Fixed, 0 s</th><th scope="col" class="r">Moving, avg</th><th scope="col" class="r">Moving, 0 s</th></tr></thead>
+        <thead><tr><th scope="col">Reached the queue</th><th scope="col" class="r">Vehicles</th><th scope="col" class="r">Fixed, avg</th><th scope="col" class="r">Fixed: no warning</th><th scope="col" class="r">Moving, avg</th><th scope="col" class="r">Moving: no warning</th></tr></thead>
         <tbody>${row("Before the queue passed 1 km", before)}${row("After it passed 1 km", after)}${row("All", all)}</tbody></table></div>
       ${r.vehicles?.length ? `<figure class="chart">
         <figcaption class="legend"><span><span class="key key-moving" aria-hidden="true"></span>Moving zone</span><span><span class="key key-fixed" aria-hidden="true"></span>Fixed 1 km zone</span><span class="muted">Each vehicle shown twice, once per rule</span></figcaption>
@@ -363,7 +370,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
 // ---- replay chart: seconds of warning per vehicle, by when it reached the queue ---------------------
 function drawChart(fig, r) {
   const plot = fig.querySelector(".chart-plot"), tip = fig.querySelector(".tooltip");
-  const W = plot.clientWidth, H = 240, M = { l: 44, r: 12, t: 24, b: 36 };
+  const W = plot.clientWidth, H = 300, M = { l: 44, r: 12, t: 24, b: 38 };
   if (!W) return;
   const vs = r.vehicles, maxX = Math.max(1, ...vs.map((v) => v.arrived_s)) / 60;
   const maxY = Math.max(70, Math.ceil(Math.max(...vs.map((v) => Math.max(v.fixed_s, v.moving_s))) / 10) * 10);
@@ -373,19 +380,19 @@ function drawChart(fig, r) {
   const xTicks = []; for (let m = 0; m <= maxX + 1e-9; m += step) xTicks.push(m);
   const passed = r.summary.queue_passed_1km_at_s;
   const dots = (k, cls, shape) => vs.map((v, i) => shape === "sq"
-    ? `<rect class="${cls}" data-i="${i}" x="${(x(v.arrived_s / 60) - 4).toFixed(1)}" y="${(y(v[k]) - 4).toFixed(1)}" width="8" height="8" rx="1.5"/>`
-    : `<circle class="${cls}" data-i="${i}" cx="${x(v.arrived_s / 60).toFixed(1)}" cy="${y(v[k]).toFixed(1)}" r="4"/>`).join("");
+    ? `<rect class="${cls}" data-i="${i}" x="${(x(v.arrived_s / 60) - 5).toFixed(1)}" y="${(y(v[k]) - 5).toFixed(1)}" width="10" height="10" rx="1.5"/>`
+    : `<circle class="${cls}" data-i="${i}" cx="${x(v.arrived_s / 60).toFixed(1)}" cy="${y(v[k]).toFixed(1)}" r="5"/>`).join("");
   plot.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">
     ${yTicks.map((t) => `<line class="grid" x1="${M.l}" x2="${W - M.r}" y1="${y(t)}" y2="${y(t)}"/><text class="tick" x="${M.l - 8}" y="${y(t) + 4}" text-anchor="end">${t}</text>`).join("")}
     ${xTicks.map((m) => `<text class="tick" x="${x(m)}" y="${H - M.b + 16}" text-anchor="middle">${m}</text>`).join("")}
     <text class="axis" x="${M.l}" y="12">Seconds of warning</text>
-    <text class="axis" x="${W - M.r}" y="${H - 4}" text-anchor="end">Minutes after the first stop, when the vehicle reached the queue</text>
+    <text class="axis" x="${W - M.r}" y="${H - 4}" text-anchor="end">${W < 520 ? "Minutes after the first stop" : "Minutes after the first stop, when the vehicle reached the queue"}</text>
     <line class="ref" x1="${M.l}" x2="${W - M.r}" y1="${y(60)}" y2="${y(60)}"/>
     <text class="ref-label" x="${M.l + 6}" y="${y(60) - 6}">Target 60 s</text>
     ${passed != null ? `<line class="ref" x1="${x(passed / 60)}" x2="${x(passed / 60)}" y1="${M.t}" y2="${H - M.b}"/>
       <text class="ref-label" x="${x(passed / 60) + (x(passed / 60) > W * 0.6 ? -6 : 6)}" y="${M.t + 10}" text-anchor="${x(passed / 60) > W * 0.6 ? "end" : "start"}">Queue passes 1 km</text>` : ""}
-    <g class="series fixed">${dots("fixed_s", "dot-fixed", "sq")}</g>
     <g class="series moving">${dots("moving_s", "dot-moving", "circle")}</g>
+    <g class="series fixed">${dots("fixed_s", "dot-fixed", "sq")}</g>
     <line class="cross" y1="${M.t}" y2="${H - M.b}" visibility="hidden"/>
     <rect class="hit" x="${M.l}" y="0" width="${W - M.l - M.r}" height="${H}"/>
   </svg>`;

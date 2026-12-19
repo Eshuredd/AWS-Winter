@@ -210,14 +210,14 @@ select.input {
 .chart .legend > span { display: inline-flex; align-items: center; gap: var(--s-2); }
 .key { display: inline-block; width: 8px; height: 8px; }
 .key-moving { border-radius: 50%; background: var(--viz-moving); }
-.key-fixed { border-radius: 1.5px; background: var(--viz-fixed); }
+.key-fixed { border-radius: 1.5px; box-shadow: inset 0 0 0 2px var(--viz-fixed); }  /* hollow, drawn on top: a fixed value equal to the moving one stays visible */
 .chart-plot svg { display: block; overflow: visible; }
 .chart .grid { stroke: var(--n-800); stroke-width: 1; }
-.chart .tick, .chart .axis { fill: var(--n-400); font: 400 var(--t-12) var(--font); font-variant-numeric: tabular-nums; }
+.chart .tick, .chart .axis { fill: var(--n-400); font: 400 13px var(--font); font-variant-numeric: tabular-nums; }
 .chart .ref { stroke: var(--n-400); stroke-width: 1.5; stroke-dasharray: 6 4; }
-.chart .ref-label { fill: var(--n-200); font: 500 var(--t-12) var(--font); }
+.chart .ref-label { fill: var(--n-200); font: 500 13px var(--font); }
 .chart .dot-moving { fill: var(--viz-moving); stroke: var(--n-850); stroke-width: 2; }
-.chart .dot-fixed { fill: var(--viz-fixed); stroke: var(--n-850); stroke-width: 2; }
+.chart .dot-fixed { fill: none; stroke: var(--viz-fixed); stroke-width: 2; }
 .chart .on { stroke: var(--n-50); }
 .chart .cross { stroke: var(--n-500); stroke-width: 1; }
 .chart .hit { fill: transparent; cursor: crosshair; }
@@ -227,6 +227,9 @@ select.input {
   font-size: var(--t-14); color: var(--n-50); pointer-events: none; font-variant-numeric: tabular-nums;
 }
 .tooltip span { display: flex; align-items: center; gap: var(--s-2); }
+.voice { margin: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+.voice blockquote { margin: 0; color: var(--n-50); font-size: var(--t-20); line-height: 1.4; }
+.voice figcaption { font-size: var(--t-14); color: var(--n-400); }
 .sect details { width: 100%; font-size: var(--t-14); }
 .sect summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accent-300); }
 
