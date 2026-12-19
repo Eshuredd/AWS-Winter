@@ -18,12 +18,12 @@ const STATUS = {
 };
 const TRIGGER = { geofence: "Geofence ENTER", "time-to-queue": "Time to queue" };
 
-export function startControlCentre(top, body, cfg, { road, map, lanes, getKey }) {
-  // the incident card sits above the map, so the moment AWS opens an incident is in view without scrolling
+export function startControlCentre({ top, mid, body, replay }, cfg, { road, map, lanes, getKey }) {
+  // top (status) and mid (numbers) keep a steady height, so the lane view and map never jump when facts arrive
   top.innerHTML = `<p class="fresh" id="cc-fresh" aria-live="off"></p><div id="cc-main"></div>`;
-  body.innerHTML = `<div id="cc-decisions"></div><div id="cc-warned"></div><div id="cc-replay"></div>`;
-  const $ = (id) => top.querySelector(id) ?? body.querySelector(id);
-  const parts = { fresh: $("#cc-fresh"), main: $("#cc-main"), decisions: $("#cc-decisions"), warned: $("#cc-warned"), replay: $("#cc-replay") };
+  body.innerHTML = `<div id="cc-facts"></div><div id="cc-decisions"></div><div id="cc-warned"></div>`;
+  const parts = { fresh: top.querySelector("#cc-fresh"), main: top.querySelector("#cc-main"), mid, facts: body.querySelector("#cc-facts"),
+    decisions: body.querySelector("#cc-decisions"), warned: body.querySelector("#cc-warned"), replay };
   let last = null, lastOk = null, error = null, replayMsg = "";
 
   // only touch the DOM when a section's content changed: keeps focus, scroll and open <details> stable
@@ -75,46 +75,65 @@ export function startControlCentre(top, body, cfg, { road, map, lanes, getKey })
 
     const inc = last.incidents[0];
     drawOverlays(inc);
+    set(parts.mid, midHtml(inc));
     if (!inc) {
-      set(parts.main, `<div class="state"><p>No incident yet.</p><p class="hint">Stop a vehicle in the simulator. AWS has to spot it from the traffic alone: nobody tells it where the crash is.</p></div>`);
-      set(parts.decisions, ""); set(parts.warned, ""); set(parts.replay, "");
+      set(parts.main, `<div class="inc"><p class="inc-where">No incident yet.</p><p class="hint">Stop a vehicle in the simulator. AWS has to spot it from the traffic alone: nobody tells it where the crash is.</p></div>`);
+      set(parts.facts, ""); set(parts.decisions, ""); set(parts.warned, ""); set(parts.replay, "");
       return;
     }
-    set(parts.main, incidentHtml(inc, last.incidents.slice(1)));
+    set(parts.main, headHtml(inc));
+    set(parts.facts, factsHtml(inc, last.incidents.slice(1)));
     set(parts.decisions, inc.status === "closed" ? "" : decisionsHtml(inc));
     set(parts.warned, warnedHtml(inc));
     renderReplay(inc);
   }
 
-  function incidentHtml(inc, others) {
-    const [label, tone, about] = STATUS[inc.status] ?? [inc.status, "muted", ""];
-    const open = inc.status !== "closed";
-    const zoneLen = inc.zone_km0 != null ? Math.abs(inc.zone_km0 - inc.zone_km1) : null;
-    const bus = inc.warnings.find((w) => w.vid === BUS && w.sent_t);
-    const facts = [
-      `First stopped report reached AWS at ${at(inc.first_report_t)}; incident opened at ${at(inc.opened_t)} (${secs(inc.opened_t - inc.first_report_t)} later, on the second stopped report).`,
-      inc.confirmed_t && `Confirmed at ${at(inc.confirmed_t)}.`,
-      inc.approach_kmh != null && `Zone length = (approach speed ${fmt1.format(inc.approach_kmh)} km/h + queue growth ${fmt1.format(inc.growth_mps)} m/s) × 60 s + 50 m, kept within 1–8 km. Geofence moved ${inc.geofence_updates ?? 0} ${inc.geofence_updates === 1 ? "time" : "times"}.`,
-      bus && `Bus 027: voice note sent at ${at(bus.sent_t)}, ${secs(bus.sent_t - inc.first_report_t)} after the first stopped report, ${fmtInt.format(bus.distance_m)} m before the queue.`,
-      inc.status === "closed" && `Closed at ${at(inc.closed_t)}: ${esc(inc.closed_reason ?? "")}.`,
-    ].filter(Boolean);
+  function headHtml(inc) {
+    const [label, tone] = STATUS[inc.status] ?? [inc.status, "muted"];
     return `<article class="inc">
       <div class="inc-head">
         <span class="pill" data-tone="${tone}"><span class="pill-dot" aria-hidden="true"></span>${esc(label)}</span>
         <span class="id">${esc(inc.id)}</span>
       </div>
       <p class="inc-where">${CW[inc.cw]} · first stop at km ${fmtKm.format(inc.km)} · opened ${at(inc.opened_t)} IST</p>
-      ${about ? `<p class="hint">${about}</p>` : ""}
-      <dl class="stats">
-        <div><dt>Queue</dt><dd>${inc.queue_m != null ? `${fmtInt.format(inc.queue_m)} <small>m</small>` : "–"}</dd></div>
-        <div><dt>Queue tail</dt><dd>${inc.tail_km != null ? `km ${fmtKm.format(inc.tail_km)}` : "–"}</dd></div>
-        <div><dt>Warning zone${open ? "" : " (last)"}</dt><dd>${zoneLen != null ? `${fmt1.format(zoneLen)} <small>km</small>` : "–"}</dd></div>
-        <div><dt>Warned</dt><dd>${inc.warnings.length} <small>${inc.warnings.length === 1 ? "vehicle" : "vehicles"}</small></dd></div>
-      </dl>
-      ${inc.zone_km0 != null ? `<p class="zone-line"><span class="sw sw-zone" aria-hidden="true"></span>Zone from km ${fmtKm.format(inc.zone_km0)} to km ${fmtKm.format(inc.zone_km1)}, ${CW[inc.cw]} only, ending 50 m past the queue tail.</p>` : ""}
-      <ul class="facts">${facts.map((f) => `<li>${f}</li>`).join("")}</ul>
-      ${others.length ? `<p class="hint">Also shown: ${others.map((o) => `<span class="id">${esc(o.id)}</span> (${esc(o.status)})`).join(", ")}.</p>` : ""}
     </article>`;
+  }
+
+  // always the same four cells and one zone line, filled or not, so the map below keeps its place
+  function midHtml(inc) {
+    const open = !inc || inc.status !== "closed";
+    const zoneLen = inc?.zone_km0 != null ? Math.abs(inc.zone_km0 - inc.zone_km1) : null;
+    const n = inc?.warnings.length;
+    return `<dl class="stats stats-key">
+        <div><dt>Queue</dt><dd>${inc?.queue_m != null ? `${fmtInt.format(inc.queue_m)} <small>m</small>` : "–"}</dd></div>
+        <div><dt>Queue tail</dt><dd>${inc?.tail_km != null ? `km ${fmtKm.format(inc.tail_km)}` : "–"}</dd></div>
+        <div><dt>Warning zone${open ? "" : " (last)"}</dt><dd>${zoneLen != null ? `${fmt1.format(zoneLen)} <small>km</small>` : "–"}</dd></div>
+        <div><dt>Warned</dt><dd>${n != null ? `${n} <small>${n === 1 ? "vehicle" : "vehicles"}</small>` : "–"}</dd></div>
+      </dl>
+      <p class="zone-line"><span class="sw sw-zone" aria-hidden="true"></span>${inc?.zone_km0 != null
+        ? `Zone from km ${fmtKm.format(inc.zone_km0)} to km ${fmtKm.format(inc.zone_km1)}, ${CW[inc.cw]} only, ending 50 m past the queue tail.`
+        : "The zone appears once AWS has found the queue tail."}</p>`;
+  }
+
+  function factsHtml(inc, others) {
+    const about = (STATUS[inc.status] ?? [])[2];
+    const bus = inc.warnings.find((w) => w.vid === BUS && w.sent_t);
+    const key = [
+      `First stopped report reached AWS at ${at(inc.first_report_t)}; incident opened at ${at(inc.opened_t)} (${secs(inc.opened_t - inc.first_report_t)} later, on the second stopped report).`,
+      bus && `Bus 027: voice note sent at ${at(bus.sent_t)}, ${secs(bus.sent_t - inc.first_report_t)} after the first stopped report, ${fmtInt.format(bus.distance_m)} m before the queue.`,
+      inc.status === "closed" && `Closed at ${at(inc.closed_t)}: ${esc(inc.closed_reason ?? "")}.`,
+    ].filter(Boolean);
+    const more = [
+      inc.confirmed_t && `Confirmed at ${at(inc.confirmed_t)}.`,
+      inc.approach_kmh != null && `Zone length = (approach speed ${fmt1.format(inc.approach_kmh)} km/h + queue growth ${fmt1.format(inc.growth_mps)} m/s) × 60 s + 50 m, kept within 1–8 km. Geofence moved ${inc.geofence_updates ?? 0} ${inc.geofence_updates === 1 ? "time" : "times"}.`,
+    ].filter(Boolean);
+    const list = (fs) => `<ul class="facts">${fs.map((f) => `<li>${f}</li>`).join("")}</ul>`;
+    return `<section class="sect">
+      ${about ? `<p class="hint">${about}</p>` : ""}
+      ${list(key)}
+      ${more.length ? `<details><summary>Confirmation and zone size</summary>${list(more)}</details>` : ""}
+      ${others.length ? `<p class="hint">Also shown: ${others.map((o) => `<span class="id">${esc(o.id)}</span> (${esc(o.status)})`).join(", ")}.</p>` : ""}
+    </section>`;
   }
 
   function decisionsHtml(inc) {

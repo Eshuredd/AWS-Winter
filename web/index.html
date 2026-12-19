@@ -108,8 +108,8 @@
         <h2 id="cc-title">Control centre</h2>
         <p>Only what AWS decided: the incident, the queue, the warning zone and who was warned.</p>
       </div>
+      <!-- order: status, then the lane view (zone vs queue tail), then the numbers, then the map; nothing above the lane view changes height -->
       <div class="cc-top" id="cc-top"></div>
-      <div class="map" id="cc-map" role="region" aria-label="Map of the incident, queue and warning zone"></div>
       <canvas class="lanes" id="cc-lanes" role="img" aria-label="Lane view of the incident, queue and warning zone by km"></canvas>
       <ul class="legend">
         <li><span class="sw sw-zone"></span>Warning zone</li>
@@ -118,8 +118,13 @@
         <li><span class="sw sw-warned"></span>Warned</li>
         <li><span class="sw sw-bus"></span>Bus 027</li>
       </ul>
+      <div class="cc-mid" id="cc-mid"></div>
+      <div class="map" id="cc-map" role="region" aria-label="Map of the incident, queue and warning zone"></div>
       <div class="cc-body" id="cc-body"></div>
     </section>
+
+    <!-- the replay spans both columns on wide screens; on narrow screens it belongs to the Control centre tab -->
+    <section class="panel wide" id="cc-replay-panel" aria-label="Fixed vs moving zone replay"></section>
   </main>
 
   <footer class="credits">Map © AWS, HERE · Route © OpenStreetMap contributors, ODbL · Traffic is simulated · <a href="driver.html" style="color: var(--accent-300)">Bus 027 driver screen</a></footer>

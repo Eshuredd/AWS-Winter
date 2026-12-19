@@ -59,7 +59,7 @@ const lanes = new LaneView($("#sim-lanes"), road, stretch);
 const simMap = createMap($("#sim-map"), CONFIG, road, stretch);
 const ccLanes = new LaneView($("#cc-lanes"), road, stretch);
 const ccMap = createMap($("#cc-map"), CONFIG, road, stretch);
-startControlCentre($("#cc-top"), $("#cc-body"), CONFIG, { road, map: ccMap, lanes: ccLanes, getKey: () => sessionStorage.getItem(KEY_STORE) });
+startControlCentre({ top: $("#cc-top"), mid: $("#cc-mid"), body: $("#cc-body"), replay: $("#cc-replay-panel") }, CONFIG, { road, map: ccMap, lanes: ccLanes, getKey: () => sessionStorage.getItem(KEY_STORE) });
 
 const runBtn = $("#run"), stopBtn = $("#stop"), busBtn = $("#bus"), stretchSel = $("#stretch");
 
