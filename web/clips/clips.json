@@ -1,4 +1,8 @@
 {
+ "0": {
+  "hi": "सावधान! ठीक आगे ट्रैफ़िक रुका हुआ है। अभी गाड़ी धीमी करें।",
+  "en": "Stopped traffic just ahead. Slow down now."
+ },
  "1": {
   "hi": "सावधान! लगभग एक किलोमीटर आगे ट्रैफ़िक रुका हुआ है। अभी गाड़ी धीमी करें।",
   "en": "Stopped traffic about 1 km ahead. Slow down now."

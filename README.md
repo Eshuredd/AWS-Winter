@@ -87,10 +87,10 @@ After the queue passed 1 km, the fixed zone gave 0 s to 720 of the 722 vehicles 
 
 | What | Measured | Runs |
 | --- | --- | --- |
-| Crash spotted: first stopped report → incident opened | **4.0 s** every time. Detection needs two stopped reports, and reports come every 4 s. | 10 incidents |
-| Crash → voice note sent to bus 027 (027 driving 1.2 km behind the crash) | **5.2, 5.2, 5.3 s** (Telegram API answered) | 3 |
+| Crash spotted: first stopped report → incident opened | **4.0 s** in 16 of 17 incidents, 3.3 s once. Detection needs two stopped reports, and reports come every 4 s. | 17 incidents |
+| Crash → voice note sent to bus 027 (027 driving 1.2 km behind the crash) | **5.1–6.4 s**, median 5.2 s: 5.3, 5.2, 5.2, 6.4, 5.1, 5.4, 5.2, 5.2, 5.1, 5.1 s (Telegram API answered) | 10 |
 | Bus 027's warning before it reached the queue, by geofence ENTER (027 joins at km 131.5) | **68.9, 67.4 s** | 2 |
-| Bus 027's warning before it reached the queue, by the time-to-queue check | Before the change: 56.2, 50.7, 51.6, 51.6, 55.6 s, under the 60 s target, because the rule used the vehicle's own speed while the tail grew toward it at 2–4 m/s. After switching to the closing speed: **61.7 s**. | 5 + 1 |
+| Bus 027's warning before it reached the queue, by the time-to-queue check | Before the change: 56.2, 50.7 s, under the 60 s target, because the rule used the vehicle's own speed while the tail grew toward it at 2–4 m/s. After switching to the closing speed: **61.7 s**. (In the 10 timing runs above, 027 starts only 1.2 km from the crash, so it is warned at once and can't get 60 s: 43.5–55.6 s there.) | 2 + 1 |
 | Other connected vehicles warned (Agra→Noida only) | 62.9, 57.1, 55.4, 54.7 s; one got 31.6 s because it was already 585 m from the crash when the crash was detected | 3 |
 | Connected vehicles on the other carriageway warned | **0** | every run |
 | No false incident: 10 min of normal traffic over km 88–104, through the km 95 toll plaza where vehicles slow to 25 km/h | **0 incidents** | 1 |
