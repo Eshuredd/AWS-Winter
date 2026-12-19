@@ -1,6 +1,7 @@
 // Control centre: shows only what AWS decided, read from GET /state every 2 s.
 // Nothing here is computed from the simulator: the incident, queue, zone, warnings and replay all come from AWS.
 const POLL_MS = 2000;
+const HOLD_MS = 8000;  // a change stays highlighted this long: about 1 s of video at ×8
 const fmtTime = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 const fmtInt = new Intl.NumberFormat("en-IN");
 const fmt1 = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
@@ -20,7 +21,7 @@ const TRIGGER = { geofence: "Geofence ENTER", "time-to-queue": "Time to queue" }
 
 export function startControlCentre({ top, mid, body, replay }, cfg, { road, map, lanes, getKey }) {
   // top (status) and mid (numbers) keep a steady height, so the lane view and map never jump when facts arrive
-  top.innerHTML = `<p class="fresh" id="cc-fresh" aria-live="off"></p><div id="cc-main"></div>`;
+  top.innerHTML = `<p class="fresh" id="cc-fresh" aria-live="off"></p><div id="cc-main"></div><p class="sr-only" id="cc-announce" aria-live="polite"></p>`;
   body.innerHTML = `<div id="cc-facts"></div><div id="cc-decisions"></div><div id="cc-warned"></div>`;
   const parts = { fresh: top.querySelector("#cc-fresh"), main: top.querySelector("#cc-main"), mid, facts: body.querySelector("#cc-facts"),
     decisions: body.querySelector("#cc-decisions"), warned: body.querySelector("#cc-warned"), replay };
@@ -82,10 +83,34 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
       return;
     }
     set(parts.main, headHtml(inc));
+    markChanges(inc);
     set(parts.facts, factsHtml(inc, last.incidents.slice(1)));
     set(parts.decisions, inc.status === "closed" ? "" : decisionsHtml(inc));
     set(parts.warned, warnedHtml(inc));
+    // rows warned in the last 8 s by AWS's own clock: nothing old lights up when the page loads
+    parts.warned.querySelectorAll("tr[data-t]").forEach((tr) => tr.toggleAttribute("data-fresh", last.now - Number(tr.dataset.t) < HOLD_MS));
     renderReplay(inc);
+  }
+
+  // held highlight on a status change, and one polite announcement per change or new warning; the first render only records
+  let statusKey = null, statusTimer = null;
+  const seenWarnings = new Set();
+  const announce = (text) => { top.querySelector("#cc-announce").textContent = text; };
+  function markChanges(inc) {
+    const key = `${inc.id}:${inc.status}`, first = statusKey === null;
+    if (!first && key !== statusKey) {
+      parts.main.dataset.fresh = "";
+      clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => delete parts.main.dataset.fresh, HOLD_MS);
+      announce(`Incident ${inc.id} is ${(STATUS[inc.status]?.[0] ?? inc.status).toLowerCase()}.`);
+    }
+    statusKey = key;
+    for (const w of inc.warnings) {
+      const k = `${inc.id}:${w.vid}`;
+      if (seenWarnings.has(k)) continue;
+      seenWarnings.add(k);
+      if (!first) announce(`Vehicle ${w.vid} warned, ${fmtInt.format(w.distance_m)} m before the queue.`);
+    }
   }
 
   function headHtml(inc) {
@@ -162,7 +187,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
     const rows = ws.map((w) => {
       const lead = w.lead_s != null ? `${fmt1.format(w.lead_s)}` : `<span class="muted">on the way · ETA ${fmt1.format(w.eta_s)}</span>`;
       const who = w.vid === BUS ? `<span class="id">027</span><span class="sub">${w.sent_t ? "Hindi voice note sent" : "sending"}</span>` : `<span class="id">${esc(w.vid)}</span>`;
-      return `<tr><td>${who}</td><td>${TRIGGER[w.source] ?? esc(w.source)}</td><td class="r">${Math.round(w.speed_kmh)}</td>
+      return `<tr data-t="${w.sent_t ?? w.t}"><td>${who}</td><td>${TRIGGER[w.source] ?? esc(w.source)}</td><td class="r">${Math.round(w.speed_kmh)}</td>
         <td class="r">${fmtInt.format(w.distance_m)}</td><td class="r">${at(w.t)}</td><td class="r">${lead}</td></tr>`;
     }).join("");
     return `<section class="sect">

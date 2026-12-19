@@ -12,6 +12,7 @@ h1, h2, h3 { margin: 0; color: var(--n-50); font-weight: 600; line-height: var(-
 p { margin: 0; text-wrap: pretty; }
 :focus-visible { outline: 2px solid var(--accent-300); outline-offset: 2px; }
 [hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .num { font-variant-numeric: tabular-nums; }
 .id { font-family: var(--mono); font-feature-settings: "zero"; }
 
@@ -170,6 +171,8 @@ select.input {
   display: inline-flex; align-items: center; gap: var(--s-2); padding: 2px var(--s-3) 2px var(--s-2);
   border-radius: 999px; font-size: var(--t-14); font-weight: 600; background: var(--n-800); color: var(--n-200);
 }
+#cc-main .pill { outline: 2px solid transparent; outline-offset: 2px; transition: outline-color 400ms var(--ease-out); }
+#cc-main[data-fresh] .pill { outline-color: currentColor; transition-duration: 0ms; }
 .pill-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .pill[data-tone="warn"] { background: var(--warning-subtle); color: var(--warning-text); }
 .pill[data-tone="danger"] { background: var(--danger-subtle); color: var(--danger-text); }
@@ -195,6 +198,10 @@ select.input {
 .tbl .sub { display: block; font-size: var(--t-12); color: var(--success-text); }
 .tbl .sub-muted { display: block; font-size: var(--t-12); color: var(--n-400); }
 .tbl tr[data-decision="warned"] td:last-child { color: var(--success-text); }
+/* held highlights: on at once, held 8 s by control.js, then a short fade out (reduced motion keeps the hold, drops the fade) */
+.tbl tbody tr { transition: background-color 400ms var(--ease-out); }
+.tbl tbody tr[data-fresh] { background: var(--success-subtle); transition-duration: 0ms; }
+.tbl tbody tr[data-fresh] td:first-child::after { content: "Just warned"; display: block; font-size: var(--t-12); font-weight: 600; color: var(--success-text); }
 .chart { position: relative; width: 100%; margin: 0; padding: var(--s-3); border-radius: var(--r-2); background: var(--n-850); }
 .chart .legend { margin-bottom: var(--s-2); }
 .chart .legend > span { display: inline-flex; align-items: center; gap: var(--s-2); }
