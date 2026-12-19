@@ -63,6 +63,14 @@ export function createMap(el, cfg, road, stretch, { onLoad } = {}) {
   const busMarker = new maplibregl.Marker({ element: Object.assign(document.createElement("div"), { className: "bus-marker", textContent: "Bus 027" }), anchor: "bottom", offset: [0, -6] });
 
   map.on("style.load", () => {
+    // fog: the base map's own layers sit back, so only Kohra's layers (added below, full strength) are bright.
+    // shortcut: layers whose opacity is an expression keep it unchanged; fine for the Standard dark style
+    const FOG = { line: ["line-opacity", 0.5], fill: ["fill-opacity", 0.6], symbol: ["text-opacity", 0.6], raster: ["raster-opacity", 0.6] };
+    for (const l of map.getStyle().layers) {
+      const [prop, f] = FOG[l.type] ?? [];
+      const v = prop && map.getPaintProperty(l.id, prop);
+      if (prop && (v === undefined || typeof v === "number")) map.setPaintProperty(l.id, prop, (v ?? 1) * f);
+    }
     map.addSource("route", { type: "geojson", data: stretchFeatures(road, current), attribution: "Route © OpenStreetMap contributors, ODbL" });
     map.addLayer({ id: "route", type: "line", source: "route", paint: { "line-color": css("--n-400"), "line-width": 2, "line-opacity": 0.45 } });
     map.addSource("vehicles", { type: "geojson", data: vehicles });
