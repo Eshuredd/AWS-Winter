@@ -253,8 +253,12 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
       const c = road.cws[v.cw], p = c.at(c.sAt(v.km));
       return { id: v.vid, cw: v.cw, km: v.km, kmh: v.speed_kmh, connected: true, bus: v.vid === BUS, warned: warned.has(v.vid), lon: p.lon, lat: p.lat };
     });
+    if (live?.zone_km0 != null) {  // remember the zone's previous far edge, per incident
+      if (zoneStep.id !== live.id) Object.assign(zoneStep, { id: live.id, km0: live.zone_km0, prev: null });
+      else if (zoneStep.km0 !== live.zone_km0) Object.assign(zoneStep, { km0: live.zone_km0, prev: zoneStep.km0 });
+    }
     lanes.draw(vehicles, live && live.zone_km0 != null ? {
-      cw: live.cw, zoneKm: [live.zone_km0, live.zone_km1], queueKm: [live.tail_km, live.km], incidentKm: live.km,
+      cw: live.cw, zoneKm: [live.zone_km0, live.zone_km1], queueKm: [live.tail_km, live.km], incidentKm: live.km, prevZoneKm0: zoneStep.prev,
     } : live ? { cw: live.cw, incidentKm: live.km } : null);
     map.setVehicles(vehicles);
     const m = map.map, line = (km0, km1) => {
@@ -266,7 +270,25 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
     m.getSource("queue")?.setData(live && live.tail_km != null && Math.abs(live.km - live.tail_km) > 0.005 ? line(live.tail_km, live.km) : empty);
     const p = live && cw.at(cw.sAt(live.km));
     m.getSource("incident")?.setData(p ? { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [p.lon, p.lat] } } : empty);
+    tag(tags.zone, live && live.zone_km0 != null && cw.at(cw.sAt(live.zone_km0)), "Warning zone");
+    tag(tags.queue, live && live.tail_km != null && live.queue_m && cw.at(cw.sAt(live.tail_km)), `Queue ${fmtInt.format(live?.queue_m ?? 0)} m`);
     if (live && live.zone_km0 != null) follow(live, line(live.zone_km0, live.km).geometry.coordinates);
+  }
+
+  // text on the map itself, so zone and queue never rely on colour alone
+  const zoneStep = { id: null, km0: null, prev: null };
+  const mkTag = (kind) => {
+    const el = Object.assign(document.createElement("div"), { className: "map-tag" });
+    el.dataset.kind = kind;
+    el.innerHTML = `<span class="sw sw-${kind}" aria-hidden="true"></span><span></span>`;
+    return new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -10] });
+  };
+  const tags = { zone: mkTag("zone"), queue: mkTag("queue") };
+  function tag(marker, p, text) {
+    if (!p) { marker.remove(); return; }
+    const t = marker.getElement().lastChild;
+    if (t.textContent !== text) t.textContent = text;
+    marker.setLngLat([p.lon, p.lat]).addTo(map.map);
   }
 
   // keep the zone and the incident in view: fit once per incident, and again whenever the zone grows out of view
@@ -291,7 +313,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
       m.addSource("zone", { type: "geojson", data: empty });
       m.addSource("queue", { type: "geojson", data: empty });
       m.addSource("incident", { type: "geojson", data: empty });
-      m.addLayer({ id: "zone", type: "line", source: "zone", paint: { "line-color": css("--warning"), "line-width": 12, "line-opacity": 0.45 } }, "vehicles");
+      m.addLayer({ id: "zone", type: "line", source: "zone", paint: { "line-color": css("--warning"), "line-width": 10, "line-opacity": 0.6, "line-dasharray": [1.5, 0.75] } }, "vehicles");
       m.addLayer({ id: "queue", type: "line", source: "queue", paint: { "line-color": css("--danger"), "line-width": 6, "line-opacity": 0.8 } }, "vehicles");
       m.addLayer({ id: "incident", type: "circle", source: "incident", paint: { "circle-radius": 6, "circle-color": css("--danger"), "circle-stroke-width": 2, "circle-stroke-color": css("--n-950") } });
       if (last) drawOverlays(last.incidents[0]);

@@ -68,12 +68,15 @@ export function createMap(el, cfg, road, stretch, { onLoad } = {}) {
     map.addSource("vehicles", { type: "geojson", data: vehicles });
     map.addLayer({
       id: "vehicles", type: "circle", source: "vehicles",
+      // states differ by size and shape, not only colour: warned = large with a white ring, stopped = hollow red ring
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"],
-          9, ["match", ["get", "kind"], "connected", 2.5, 1.5],
-          15, ["match", ["get", "kind"], "connected", 7, 5]],
+          9, ["match", ["get", "kind"], "warned", 4, "connected", 2.5, "stopped", 2.5, 1.5],
+          15, ["match", ["get", "kind"], "warned", 10, "connected", 7, "stopped", 7, 5]],
         "circle-color": ["match", ["get", "kind"],
-          "connected", css("--accent-300"), "stopped", css("--danger"), "warned", css("--success"), css("--n-400")],
+          "connected", css("--accent-300"), "stopped", css("--n-950"), "warned", css("--success"), css("--n-400")],
+        "circle-stroke-width": ["match", ["get", "kind"], "warned", 2, "stopped", 2, 0],
+        "circle-stroke-color": ["match", ["get", "kind"], "warned", css("--n-50"), css("--danger")],
       },
     });
     onLoad?.(map);
@@ -191,6 +194,11 @@ export class LaneView {
         const [x0, x1] = band(overlay.zoneKm, col.zone);
         ctx.fillStyle = col.zoneEdge; ctx.fillRect(x0, y, 2, 24); ctx.fillRect(x1 - 2, y, 2, 24);
       }
+      if (overlay.prevZoneKm0 != null) {  // where the zone's far edge was one step (10 s) earlier: shows it moving back, without a tween
+        const px = Math.round(this.x(overlay.prevZoneKm0)) + 0.5;
+        ctx.save(); ctx.strokeStyle = col.zoneEdge; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(px, y - 4); ctx.lineTo(px, y + 28); ctx.stroke(); ctx.restore();
+      }
       if (overlay.queueKm) {  // hatched with solid edges: differs from the zone by pattern, not only hue
         const [x0, x1] = band(overlay.queueKm, col.queue), wq = Math.max(2, x1 - x0);
         ctx.save();
@@ -222,7 +230,7 @@ export class LaneView {
     // vehicles: ordinary first, then connected, stopped and the bus on top
     const layers = [[], [], [], [], []];
     for (const v of vehicles) layers[v.bus ? 4 : v.warned ? 3 : v.kmh < 5 ? 2 : v.connected ? 1 : 0].push(v);
-    const style = [[col.car, 10, 2], [col.conn, 16, 2], [col.stop, 12, 3], [col.warned, 16, 3], [col.bus, 20, 4]];
+    const style = [[col.car, 10, 2], [col.conn, 16, 2], [col.stop, 12, 3], [col.warned, 18, 5], [col.bus, 20, 4]];
     layers.forEach((list, i) => {
       const [color, hgt, wid] = style[i];
       for (const v of list) {

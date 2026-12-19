@@ -146,7 +146,13 @@ select.input {
 .sw-zone { height: 12px; width: 12px; background: var(--warning-subtle); box-shadow: inset 2px 0 var(--warning), inset -2px 0 var(--warning); }
 /* queue: hatched with solid edges, so it differs from the zone by pattern as well as hue */
 .sw-queue { height: 12px; width: 12px; background: repeating-linear-gradient(135deg, var(--danger) 0 1.5px, var(--danger-subtle) 1.5px 5px); box-shadow: inset 2px 0 var(--danger), inset -2px 0 var(--danger); }
-.sw-warned { height: 16px; width: 3px; background: var(--success); }
+.sw-warned { height: 16px; width: 5px; background: var(--success); }
+.sw-prev { height: 16px; width: 1px; background: repeating-linear-gradient(var(--warning) 0 3px, transparent 3px 6px); }
+.map-tag {
+  display: inline-flex; align-items: center; gap: var(--s-2); padding: 2px var(--s-2); border-radius: var(--r-1);
+  background: var(--n-950); color: var(--n-50); box-shadow: var(--shadow-pop); border: 1px solid var(--border-strong);
+  font: 600 var(--t-12) / 1.4 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none;
+}
 .cc-body, .cc-top { display: flex; flex-direction: column; gap: var(--s-6); }
 .cc-top { gap: var(--s-3); }
 .fresh { min-height: 3em; font-size: var(--t-14); color: var(--n-400); font-variant-numeric: tabular-nums; }  /* two lines reserved: the lane view below never jumps */
