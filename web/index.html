@@ -39,7 +39,8 @@
 
   <p class="fatal" id="fatal" role="alert" hidden></p>
 
-  <main class="panels" data-active="sim">
+  <main>
+  <div class="panels" data-active="sim">
     <section class="panel" id="sim" role="tabpanel" aria-labelledby="sim-title">
       <div class="panel-head">
         <h2 id="sim-title">Simulator</h2>
@@ -126,9 +127,10 @@
       <div class="map" id="cc-map" role="region" aria-label="Map of the incident, queue and warning zone"></div>
       <div class="cc-body" id="cc-body"></div>
     </section>
+  </div>
 
-    <!-- the replay spans both columns on wide screens; on narrow screens it belongs to the Control centre tab -->
-    <section class="panel wide" id="cc-replay-panel" aria-label="Fixed vs moving zone replay"></section>
+  <!-- the replay runs full width below both panels; on narrow screens it belongs to the Control centre tab -->
+  <section class="panel" id="cc-replay-panel" aria-label="Fixed vs moving zone replay"></section>
   </main>
 
   <footer class="credits">Map © AWS, HERE · Route © OpenStreetMap contributors, ODbL · Traffic is simulated · <a href="driver.html" style="color: var(--accent-300)">Bus 027 driver screen</a></footer>

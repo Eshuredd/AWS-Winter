@@ -121,7 +121,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
 
   function headHtml(inc) {
     const [label, tone] = STATUS[inc.status] ?? [inc.status, "muted"];
-    return `<article class="inc">
+    return `<article class="inc" data-tone="${tone}">
       <div class="inc-head">
         <span class="pill" data-tone="${tone}"><span class="pill-dot" aria-hidden="true"></span>${esc(label)}</span>
         <span class="id">${esc(inc.id)}</span>
@@ -130,16 +130,21 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
     </article>`;
   }
 
-  // always the same four cells and one zone line, filled or not, so the map below keeps its place
+  // always the same six cells and one zone line, filled or not, so the map below keeps its place
   function midHtml(inc) {
     const open = !inc || inc.status !== "closed";
     const zoneLen = inc?.zone_km0 != null ? Math.abs(inc.zone_km0 - inc.zone_km1) : null;
     const n = inc?.warnings.length;
+    const bus = inc?.warnings.find((w) => w.vid === BUS);
+    const toVoice = bus?.sent_t ? `${fmt1.format((bus.sent_t - inc.first_report_t) / 1000)} <small>s</small>` : bus ? "<small>sending</small>" : "–";
+    const lead = bus ? (bus.lead_s != null ? `${fmt1.format(bus.lead_s)} <small>s</small>` : "<small>on the way</small>") : "–";
     return `<dl class="stats stats-key">
         <div><dt>Queue</dt><dd>${inc?.queue_m != null ? `${fmtInt.format(inc.queue_m)} <small>m</small>` : "–"}</dd></div>
         <div><dt>Queue tail</dt><dd>${inc?.tail_km != null ? `km ${fmtKm.format(inc.tail_km)}` : "–"}</dd></div>
         <div><dt>Warning zone${open ? "" : " (last)"}</dt><dd>${zoneLen != null ? `${fmt1.format(zoneLen)} <small>km</small>` : "–"}</dd></div>
         <div><dt>Warned</dt><dd>${n != null ? `${n} <small>${n === 1 ? "vehicle" : "vehicles"}</small>` : "–"}</dd></div>
+        <div class="span2"><dt>First stop to bus 027 voice note</dt><dd>${toVoice}</dd></div>
+        <div class="span2"><dt>Bus 027 warned before reaching the queue</dt><dd>${lead}</dd></div>
       </dl>
       <p class="zone-line"><span class="sw sw-zone" aria-hidden="true"></span>${inc?.zone_km0 != null
         ? `Zone from km ${fmtKm.format(inc.zone_km0)} to km ${fmtKm.format(inc.zone_km1)}, ${CW[inc.cw]} only, ending 50 m past the queue tail.`
@@ -228,8 +233,8 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
     const s = r.summary, all = s.all ?? {}, before = s.before_1km ?? {}, after = s.after_1km ?? {};
     const avg = (g, k) => (g.n ? `${fmt1.format(g[k])} s` : "–");
     const title = after.n
-      ? `After the queue passed 1 km, the fixed zone gave ${fmt1.format(after.fixed_avg_s)} s of warning on average; the moving zone gave ${fmt1.format(after.moving_avg_s)} s.`
-      : all.n ? `The queue stayed under 1 km, so both zones still worked: fixed ${fmt1.format(all.fixed_avg_s)} s, moving ${fmt1.format(all.moving_avg_s)} s on average.`
+      ? `Moving zone ${fmt1.format(after.moving_avg_s)} s, fixed 1 km zone ${fmt1.format(after.fixed_avg_s)} s of warning on average, for vehicles that reached the queue after it passed 1 km.`
+      : all.n ? `Moving zone ${fmt1.format(all.moving_avg_s)} s, fixed 1 km zone ${fmt1.format(all.fixed_avg_s)} s of warning on average. The queue stayed under 1 km in this run.`
         : "No vehicle reached the queue in this run, so there is nothing to compare yet.";
     const row = (name, g) => g.n ? `<tr><th scope="row">${name}</th><td class="r">${g.n}</td><td class="r">${avg(g, "fixed_avg_s")}</td><td class="r">${g.fixed_zero}</td><td class="r">${avg(g, "moving_avg_s")}</td><td class="r">${g.moving_zero}</td></tr>` : "";
     const html = `<section class="sect replay">
@@ -237,7 +242,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
       <p class="hint">Replay of every logged position from ${at(inc.opened_t)} to ${at(r.until_t)} (${fmtInt.format(r.ticks)} sends). Both rules see the same traffic; each vehicle that reached the queue, connected or not, gets the seconds between first entering the zone and reaching the queue. The fixed zone is drawn once, 1 km behind the first stop.</p>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Replay summary"><table class="tbl">
         <thead><tr><th scope="col">Reached the queue</th><th scope="col" class="r">Vehicles</th><th scope="col" class="r">Fixed, avg</th><th scope="col" class="r">Fixed: no warning</th><th scope="col" class="r">Moving, avg</th><th scope="col" class="r">Moving: no warning</th></tr></thead>
-        <tbody>${row("Before the queue passed 1 km", before)}${row("After it passed 1 km", after)}${row("All", all)}</tbody></table></div>
+        <tbody>${after.n ? row("Before the queue passed 1 km", before) : ""}${row("After it passed 1 km", after)}${row("All", all)}</tbody></table></div>
       ${r.vehicles?.length ? `<figure class="chart">
         <figcaption class="legend"><span><span class="key key-moving" aria-hidden="true"></span>Moving zone</span><span><span class="key key-fixed" aria-hidden="true"></span>Fixed 1 km zone</span><span class="muted">Each vehicle shown twice, once per rule</span></figcaption>
         <div class="chart-plot" role="img" aria-label="${esc(title)}"></div>

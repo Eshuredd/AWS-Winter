@@ -64,7 +64,7 @@ startControlCentre({ top: $("#cc-top"), mid: $("#cc-mid"), body: $("#cc-body"), 
 const runBtn = $("#run"), stopBtn = $("#stop"), busBtn = $("#bus"), stretchSel = $("#stretch");
 
 function renderControls() {
-  runBtn.textContent = running ? "Pause traffic" : "Start traffic";
+  runBtn.textContent = running ? "Pause traffic" : sessionStorage.getItem(KEY_STORE) ? "Start traffic" : "Start traffic (not sent)";
   runBtn.toggleAttribute("data-primary", !running);
   stopBtn.textContent = stopped ? "Restart stopped vehicle" : `Stop a vehicle at km ${stretch.stopKm}`;
   stopBtn.toggleAttribute("data-primary", running && !stopped);
@@ -150,6 +150,7 @@ function renderKey(error = "") {
   keyErr.hidden = !error;
   keyErr.textContent = error;
   keyInput.setAttribute("aria-invalid", !!error);
+  renderControls();  // the Start button says whether traffic is sent
   if (error) {
     $("#owner").open = true;
     keyInput.classList.remove("shake"); void keyInput.offsetWidth; keyInput.classList.add("shake");
