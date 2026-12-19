@@ -162,7 +162,8 @@ select.input {
 .fresh { min-height: 3em; font-size: var(--t-14); color: var(--n-400); font-variant-numeric: tabular-nums; }  /* two lines reserved: the lane view below never jumps */
 #cc-main { min-height: 5rem; }
 .stats-key dd { font-size: clamp(var(--t-20), 2.2vw, var(--t-28)); line-height: var(--lh-tight); }
-#cc-replay-panel:empty { display: none !important; }  /* no incident, no replay */
+#cc-replay-panel:empty { display: none !important; }
+#cc-body > :empty { display: none; }  /* no stray gaps for sections with nothing to show */  /* no incident, no replay */
 .cc-mid { display: flex; flex-direction: column; gap: var(--s-3); }
 .fresh[data-tone="warn"] { color: var(--warning-text); }
 .fresh[data-tone="error"] { color: var(--danger-text); }

@@ -39,7 +39,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
     after?.(el);
   };
 
-  set(parts.main, `<div class="state" aria-busy="true"><div class="skeleton" style="width:60%"></div><div class="skeleton" style="width:40%"></div></div>`);
+  set(parts.main, `<div class="inc" aria-busy="true"><div class="skeleton" style="width:60%"></div><div class="skeleton" style="width:40%"></div></div>`);
   addMapLayers(map.map);
 
   // one request at a time: the next poll is scheduled when this one ends, and an answer that a newer poll
@@ -295,6 +295,12 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
       if (zoneStep.id !== live.id) Object.assign(zoneStep, { id: live.id, km0: live.zone_km0, prev: null });
       else if (zoneStep.km0 !== live.zone_km0) Object.assign(zoneStep, { km0: live.zone_km0, prev: zoneStep.km0 });
     }
+    // the legend lists only what is drawn
+    const showPrev = !!live && !closed && zoneStep.id === live.id && zoneStep.prev != null;
+    for (const [id, on] of [["lg-prev", showPrev], ["lg-conn", vehicles.length > 0], ["lg-warned", vehicles.some((v) => v.warned)], ["lg-bus", vehicles.some((v) => v.bus)]]) {
+      const li = document.getElementById(id);
+      if (li && li.hidden === on) li.hidden = !on;
+    }
     lanes.draw(vehicles, live && live.zone_km0 != null ? {
       cw: live.cw, zoneKm: [live.zone_km0, live.zone_km1], queueKm: [live.tail_km, live.km], incidentKm: live.km,
       prevZoneKm0: closed || zoneStep.id !== live.id ? null : zoneStep.prev, muted: closed,
@@ -313,7 +319,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
     m.getSource("queue")?.setData(live && live.tail_km != null && Math.abs(live.km - live.tail_km) > 0.005 ? line(live.tail_km, live.km) : empty);
     const p = live && cw.at(cw.sAt(live.km));
     m.getSource("incident")?.setData(p ? { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [p.lon, p.lat] } } : empty);
-    tag(tags.zone, live && live.zone_km0 != null && cw.at(cw.sAt(live.zone_km0)), closed ? `Last zone, closed ${at(live.closed_t)}` : "Warning zone");
+    tag(tags.zone, live && live.zone_km0 != null && cw.at(cw.sAt(live.zone_km0)), closed ? "Last zone" : "Warning zone");
     tag(tags.queue, live && live.tail_km != null && live.queue_m && cw.at(cw.sAt(live.tail_km)), `${closed ? "Last queue" : "Queue"} ${fmtInt.format(live?.queue_m ?? 0)} m`);
     if (live && live.zone_km0 != null && !(closed && fittedFor === live.id)) follow(live, line(live.zone_km0, live.km).geometry.coordinates);  // a closed zone is fitted once
   }
@@ -346,7 +352,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
     const view = m.getBounds();
     if (fittedFor === live.id && view.contains(b.getNorthEast()) && view.contains(b.getSouthWest())) return;
     fittedFor = live.id;
-    m.fitBounds(b, { padding: 40, maxZoom: 14, duration: 600 });
+    m.fitBounds(b, { padding: 40, maxZoom: 14, duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 600 });
   }
 
   function addMapLayers(m) {

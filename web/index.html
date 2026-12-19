@@ -116,11 +116,11 @@
       <canvas class="lanes" id="cc-lanes" role="img" aria-label="Lane view of the incident, queue and warning zone by km"></canvas>
       <ul class="legend">
         <li><span class="sw sw-zone"></span>Warning zone</li>
-        <li><span class="sw sw-prev"></span>Zone edge one step (10 s) earlier</li>
+        <li id="lg-prev" hidden><span class="sw sw-prev"></span>Zone edge one step (10 s) earlier</li>
         <li><span class="sw sw-queue"></span>Queue</li>
-        <li><span class="sw sw-conn"></span>Connected, as AWS last saw it</li>
-        <li><span class="sw sw-warned"></span>Warned</li>
-        <li><span class="sw sw-bus"></span>Bus 027</li>
+        <li id="lg-conn"><span class="sw sw-conn"></span>Connected, as AWS last saw it</li>
+        <li id="lg-warned"><span class="sw sw-warned"></span>Warned</li>
+        <li id="lg-bus"><span class="sw sw-bus"></span>Bus 027</li>
       </ul>
       <div class="cc-mid" id="cc-mid"></div>
       <div class="map" id="cc-map" role="region" aria-label="Map of the incident, queue and warning zone"></div>
