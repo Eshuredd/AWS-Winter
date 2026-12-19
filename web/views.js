@@ -125,8 +125,8 @@ export class LaneView {
     this.ctx = canvas.getContext("2d");
     this.road = road;
     this.col = {
-      // ordinary vehicles darker, so dense traffic reads as shade and connected ones stand out
-      car: css("--n-500"), conn: css("--accent-300"), bus: css("--accent-500"), stop: css("--danger"), warned: css("--success"),
+      // ordinary vehicles muted but still 3:1 on the strip; connected ones stand out by colour and height
+      car: css("--n-400"), conn: css("--accent-300"), bus: css("--accent-500"), stop: css("--danger"), warned: css("--success"),
       zone: css("--warning-subtle"), zoneEdge: css("--warning"), queue: css("--danger-subtle"),
       strip: css("--n-800"), toll: css("--n-700"), tick: css("--n-500"), label: css("--n-400"), bg: css("--n-900"), text: "#fff",
     };
@@ -163,7 +163,7 @@ export class LaneView {
     if (!w) return;
     const rows = { N2A: 28, A2N: 88 };  // strip centres; room above A2N for the bus label
     ctx.clearRect(0, 0, w, this.h);
-    ctx.font = `12px ${this.font}`;
+    ctx.font = `13px ${this.font}`;
     ctx.textBaseline = "alphabetic";
 
     ctx.fillStyle = col.label;
@@ -189,9 +189,19 @@ export class LaneView {
       };
       if (overlay.zoneKm) {
         const [x0, x1] = band(overlay.zoneKm, col.zone);
-        ctx.fillStyle = col.zoneEdge; ctx.fillRect(x0, y, 1, 24); ctx.fillRect(x1 - 1, y, 1, 24);
+        ctx.fillStyle = col.zoneEdge; ctx.fillRect(x0, y, 2, 24); ctx.fillRect(x1 - 2, y, 2, 24);
       }
-      if (overlay.queueKm) band(overlay.queueKm, col.queue);
+      if (overlay.queueKm) {  // hatched with solid edges: differs from the zone by pattern, not only hue
+        const [x0, x1] = band(overlay.queueKm, col.queue), wq = Math.max(2, x1 - x0);
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x0, y, wq, 24); ctx.clip();
+        ctx.strokeStyle = col.stop; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let hx = x0 - 24; hx < x0 + wq; hx += 5) { ctx.moveTo(hx, y + 24); ctx.lineTo(hx + 24, y); }
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = col.stop; ctx.fillRect(x0, y, 2, 24); ctx.fillRect(x0 + wq - 2, y, 2, 24);
+      }
       if (overlay.incidentKm != null) { ctx.fillStyle = col.stop; ctx.fillRect(Math.round(this.x(overlay.incidentKm)) - 1, y - 4, 3, 32); }
     }
 
@@ -215,12 +225,15 @@ export class LaneView {
     const style = [[col.car, 10, 2], [col.conn, 16, 2], [col.stop, 12, 3], [col.warned, 16, 3], [col.bus, 20, 4]];
     layers.forEach((list, i) => {
       const [color, hgt, wid] = style[i];
-      ctx.fillStyle = color;
-      for (const v of list) ctx.fillRect(Math.round(this.x(v.km) - wid / 2), rows[v.cw] - hgt / 2, wid, hgt);
+      for (const v of list) {
+        const x = Math.round(this.x(v.km) - wid / 2), y = rows[v.cw] - hgt / 2;
+        if (i >= 3) { ctx.fillStyle = col.bg; ctx.fillRect(x - 1, y - 1, wid + 2, hgt + 2); }  // warned and bus stay readable on the bands
+        ctx.fillStyle = color; ctx.fillRect(x, y, wid, hgt);
+      }
     });
     for (const v of layers[4]) {  // label bus 027 just above its strip
       const x = Math.min(Math.max(this.x(v.km), 24), w - 24), y = rows[v.cw] - 12;
-      ctx.font = `600 11px ${this.font}`;
+      ctx.font = `600 12px ${this.font}`;
       ctx.textAlign = "center";
       ctx.fillStyle = col.bus;
       ctx.beginPath(); ctx.roundRect(x - 18, y - 14, 36, 15, 3); ctx.fill();

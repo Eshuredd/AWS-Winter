@@ -24,7 +24,7 @@ p { margin: 0; text-wrap: pretty; }
 }
 .brand { flex: 1 1 0; min-width: 0; }
 .brand h1 { font-size: var(--t-16); }
-.brand p { font-size: var(--t-12); color: var(--n-400); }
+.brand p { font-size: var(--t-14); color: var(--n-400); }
 .clock { font-size: var(--t-14); color: var(--n-200); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .tabs { display: flex; gap: var(--s-1); width: 100%; padding: var(--s-1); background: var(--n-900); border-radius: var(--r-2); }
@@ -56,6 +56,8 @@ p { margin: 0; text-wrap: pretty; }
   padding: var(--s-6); background: var(--n-850); text-align: center; font-size: var(--t-14);
 }
 .map-msg p { max-width: 40ch; }
+/* the canvas fills a clipped box, so its focus ring has to sit inside */
+.map .maplibregl-canvas:focus-visible { outline-offset: -3px; }
 .maplibregl-ctrl-attrib { background: rgba(11, 15, 20, .75) !important; color: var(--n-400); font-size: var(--t-12); }
 .maplibregl-ctrl-attrib a { color: var(--n-200); }
 .maplibregl-ctrl-group { background: var(--n-800) !important; border: 1px solid var(--border-control); box-shadow: none !important; }
@@ -73,7 +75,7 @@ p { margin: 0; text-wrap: pretty; }
 .legend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); margin: 0; padding: 0; list-style: none; font-size: var(--t-12); color: var(--n-400); }
 .legend li { display: flex; align-items: center; gap: var(--s-2); }
 .sw { display: inline-block; width: 3px; border-radius: 1px; }
-.sw-car { height: 10px; background: var(--n-500); }
+.sw-car { height: 10px; background: var(--n-400); }
 .sw-conn { height: 16px; background: var(--accent-300); }
 .sw-bus { height: 16px; width: 6px; background: var(--accent-500); }
 .sw-stop { height: 10px; background: var(--danger); }
@@ -110,7 +112,7 @@ p { margin: 0; text-wrap: pretty; }
 .settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
 .field { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
 .field label { font-size: var(--t-14); font-weight: 500; color: var(--n-200); }
-.hint { font-size: var(--t-12); color: var(--n-400); }
+.hint { font-size: var(--t-14); color: var(--n-400); }
 .error { font-size: var(--t-12); color: var(--danger-text); }
 .input {
   width: 100%; min-height: 44px; padding: 0 var(--s-3);
@@ -141,8 +143,9 @@ select.input {
 .skeleton { height: 14px; border-radius: var(--r-1); background: var(--n-800); animation: pulse 1.6s var(--ease-in-out) infinite; }
 
 /* control centre */
-.sw-zone { height: 12px; width: 12px; background: var(--warning-subtle); box-shadow: inset 1px 0 var(--warning), inset -1px 0 var(--warning); }
-.sw-queue { height: 12px; width: 12px; background: var(--danger-subtle); }
+.sw-zone { height: 12px; width: 12px; background: var(--warning-subtle); box-shadow: inset 2px 0 var(--warning), inset -2px 0 var(--warning); }
+/* queue: hatched with solid edges, so it differs from the zone by pattern as well as hue */
+.sw-queue { height: 12px; width: 12px; background: repeating-linear-gradient(135deg, var(--danger) 0 1.5px, var(--danger-subtle) 1.5px 5px); box-shadow: inset 2px 0 var(--danger), inset -2px 0 var(--danger); }
 .sw-warned { height: 16px; width: 3px; background: var(--success); }
 .cc-body, .cc-top { display: flex; flex-direction: column; gap: var(--s-6); }
 .cc-top { gap: var(--s-3); }
@@ -165,6 +168,7 @@ select.input {
 .facts { display: flex; flex-direction: column; gap: var(--s-1); margin: 0; padding-left: var(--s-4); font-size: var(--t-14); color: var(--n-200); font-variant-numeric: tabular-nums; }
 .sect { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
 .sect > * { max-width: 100%; }
+.sect > p { max-width: 65ch; }
 .sect > .state { align-self: stretch; }
 .sect h3 { font-size: var(--t-16); }
 .replay h3 { max-width: 60ch; }
@@ -200,7 +204,7 @@ select.input {
 .tooltip {
   position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 2px; max-width: 260px;
   padding: var(--s-2) var(--s-3); border-radius: var(--r-2); background: var(--n-700); box-shadow: var(--shadow-pop);
-  font-size: var(--t-12); color: var(--n-50); pointer-events: none; font-variant-numeric: tabular-nums;
+  font-size: var(--t-14); color: var(--n-50); pointer-events: none; font-variant-numeric: tabular-nums;
 }
 .tooltip span { display: flex; align-items: center; gap: var(--s-2); }
 .sect details { width: 100%; font-size: var(--t-14); }
