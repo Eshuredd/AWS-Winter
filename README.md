@@ -13,7 +13,7 @@ Built solo for Bharat Builds Winter Hacks (WeMakeDevs × AWS), 17–20 Dec 2026.
 A few minutes, nothing to install or sign up for. All traffic is simulated.
 
 1. **Open the live page:** https://d2r5ub5ixuzpvg.cloudfront.net. The right panel (control centre) shows what AWS decided: the incident, the queue, the moving warning zone, who was warned and how many seconds before they reached the queue. With no run in progress it shows the last recorded one, and further down the replay: the same logged traffic under a fixed 1 km zone and under Kohra's moving zone.
-2. **Run it live** (left panel): click **Start traffic**. Every 4 s the page sends every vehicle's position to AWS, as trackers would. Click **Stop a vehicle at km 127**: within a few seconds the control centre shows AWS opening the incident on its own, then the queue growing and the warning zone moving back. Click **Bus 027 enters at km 140**: about 8–10 minutes later, when it is a minute from the queue, AWS warns it with a Hindi voice note.
+2. **Run it live** (left panel): click **Start traffic**. Every 4 s the page sends every vehicle's position to AWS, as trackers would. Click **Stop a vehicle at km 127**: within a few seconds the control centre shows AWS opening the incident on its own, then the queue growing and the warning zone moving back. Click **Bus 027 enters at km 131.5**: about 2–3 minutes later, when it is a minute from the queue, AWS warns it with a Hindi voice note.
 3. **Hear the warning:** open https://d2r5ub5ixuzpvg.cloudfront.net/driver.html and tap **Start trip**. It speaks bus 027's warning by itself during a live run.
 4. **Or watch a full run in the video** (link above).
 

@@ -4,8 +4,8 @@ import { createMap, LaneView } from "./views.js";
 import { startControlCentre } from "./control.js";
 
 const STRETCHES = {
-  crash: { kmFrom: 124, kmTo: 140, stopKm: 127, stopCw: "A2N" },
-  toll: { kmFrom: 88, kmTo: 104, stopKm: 100, stopCw: "A2N" },
+  crash: { kmFrom: 124, kmTo: 140, stopKm: 127, stopCw: "A2N", busKm: 131.5 },  // bus 4.5 km behind the crash: warned ~2-3 min after it enters
+  toll: { kmFrom: 88, kmTo: 104, stopKm: 100, stopCw: "A2N", busKm: 104 },
 };
 const SESSION = crypto.randomUUID();  // this tab's id for the one-sender lock: only one visitor sends to AWS at a time
 const SEND_EVERY_MS = 4000;
@@ -70,7 +70,7 @@ function renderControls() {
   stopBtn.toggleAttribute("data-primary", running && !stopped);
   stopBtn.disabled = !running;
   const bus = traffic.hasBus();
-  busBtn.textContent = bus ? "Bus 027 is on the stretch" : `Bus 027 enters at km ${stretch.kmTo}`;
+  busBtn.textContent = bus ? "Bus 027 is on the stretch" : `Bus 027 enters at km ${stretch.busKm}`;
   busBtn.disabled = !running || bus;
   stretchSel.disabled = running;
   $("#stretch-hint").hidden = !running;
@@ -111,7 +111,7 @@ stopBtn.addEventListener("click", () => {
 });
 
 busBtn.addEventListener("click", () => {
-  if (traffic.addBus()) note(`Bus 027 entered Agra→Noida at km ${stretch.kmTo}. Its warnings go to the linked Telegram chat.`);
+  if (traffic.addBus(stretch.busKm)) note(`Bus 027 entered Agra→Noida at km ${stretch.busKm}. Its warnings go to the linked Telegram chat.`);
   renderControls();
 });
 
