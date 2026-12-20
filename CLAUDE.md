@@ -8,7 +8,7 @@ Solo entry for Bharat Builds Winter Hacks (WeMakeDevs × AWS). Event: Thu 17 Dec
 
 - AWS SAM, one `template.yaml`. Region **ap-south-1** only.
 - Lambdas: **Python 3.12**. Use the boto3 that ships with the runtime. No other runtime deps unless unavoidable.
-- API Gateway **HTTP API**. Ingest checks a shared-secret header (HTTP APIs have no API keys).
+- API Gateway **HTTP API**. Ingest is open for judging (no key since 20 Dec) and lets one sender at a time hold a lock.
 - DynamoDB (positions with TTL, incidents, warnings, replay results).
 - Step Functions **Standard**: one run per incident, 10 s loop, 2 h hard cap.
 - Amazon Location: tracker (connected vehicles only), geofence collection (one strip per incident), maps (Standard style, India political view `IND`, API key restricted to our site).
@@ -40,7 +40,6 @@ data/             route GeoJSON derived from OSM
 - **No secrets in the repo**, in `template.yaml`, in env vars, in logs, or in chat.
 - SSM Parameter Store (Lambdas read at cold start with decryption):
   - `/kohra/telegram/bot_token` — SecureString
-  - `/kohra/ingest/shared_secret` — SecureString
   - `/kohra/telegram/chat_id` — String
 - SecureStrings are created from the CLI, not by CloudFormation. The user types the bot token themselves.
 - Maps API key is public by design; restrict it to the site's referrer.

@@ -7,7 +7,7 @@ const STRETCHES = {
   crash: { kmFrom: 124, kmTo: 140, stopKm: 127, stopCw: "A2N" },
   toll: { kmFrom: 88, kmTo: 104, stopKm: 100, stopCw: "A2N" },
 };
-const KEY_STORE = "kohra.ingestKey";
+const SESSION = crypto.randomUUID();  // this tab's id for the one-sender lock: only one visitor sends to AWS at a time
 const SEND_EVERY_MS = 4000;
 // shortcut: ingest keeps detection state per send, so the whole stretch must fit in one call (it accepts 2,500)
 const MAX_PER_CALL = 2500;
@@ -59,12 +59,12 @@ const lanes = new LaneView($("#sim-lanes"), road, stretch);
 const simMap = createMap($("#sim-map"), CONFIG, road, stretch);
 const ccLanes = new LaneView($("#cc-lanes"), road, stretch);
 const ccMap = createMap($("#cc-map"), CONFIG, road, stretch);
-startControlCentre({ top: $("#cc-top"), mid: $("#cc-mid"), body: $("#cc-body"), replay: $("#cc-replay-panel") }, CONFIG, { road, map: ccMap, lanes: ccLanes, getKey: () => sessionStorage.getItem(KEY_STORE) });
+startControlCentre({ top: $("#cc-top"), mid: $("#cc-mid"), body: $("#cc-body"), replay: $("#cc-replay-panel") }, CONFIG, { road, map: ccMap, lanes: ccLanes });
 
 const runBtn = $("#run"), stopBtn = $("#stop"), busBtn = $("#bus"), stretchSel = $("#stretch");
 
 function renderControls() {
-  runBtn.textContent = running ? "Pause traffic" : sessionStorage.getItem(KEY_STORE) ? "Start traffic" : "Start traffic (not sent)";
+  runBtn.textContent = running ? "Pause traffic" : "Start traffic";
   runBtn.toggleAttribute("data-primary", !running);
   stopBtn.textContent = stopped ? "Restart stopped vehicle" : `Stop a vehicle at km ${stretch.stopKm}`;
   stopBtn.toggleAttribute("data-primary", running && !stopped);
@@ -92,7 +92,6 @@ const status = (text, tone = "") => { const el = $("#send-status"); el.textConte
 runBtn.addEventListener("click", () => {
   running = !running;
   if (!running) status("Paused. Nothing is sent while traffic is paused.");
-  else if (!sessionStorage.getItem(KEY_STORE)) { status("Traffic is running here but not sent: save the ingest key below.", "warn"); $("#owner").open = true; }
   else status("Running. First send within 4 s.");
   renderControls();
 });
@@ -141,44 +140,10 @@ function checkFlow() {
 flow.addEventListener("change", checkFlow);
 flow.addEventListener("input", () => { if (flow.getAttribute("aria-invalid") === "true") checkFlow(); });
 
-// ingest key: a real form so Enter works; kept in sessionStorage, so it is gone when the tab closes
-const keyForm = $("#key-form"), keyInput = $("#key"), keyErr = $("#key-error");
-function renderKey(error = "") {
-  const has = !!sessionStorage.getItem(KEY_STORE);
-  keyForm.hidden = has && !error;
-  $("#key-saved").hidden = !keyForm.hidden;
-  keyErr.hidden = !error;
-  keyErr.textContent = error;
-  keyInput.setAttribute("aria-invalid", !!error);
-  renderControls();  // the Start button says whether traffic is sent
-  if (error) {
-    $("#owner").open = true;
-    keyInput.classList.remove("shake"); void keyInput.offsetWidth; keyInput.classList.add("shake");
-  }
-}
-function keyProblem(v) {
-  if (!v) return "Paste the ingest key to save it.";
-  if (/\s/.test(v)) return "The key has a space in it. Paste it again without spaces.";
-  return "";
-}
-keyForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const v = keyInput.value.trim(), problem = keyProblem(v);
-  if (problem) { renderKey(problem); keyInput.focus(); return; }
-  sessionStorage.setItem(KEY_STORE, v);
-  keyInput.value = "";
-  renderKey();
-  status(running ? "Key saved. Next send within 4 s." : "Key saved. Start traffic to send positions.");
-});
-keyInput.addEventListener("input", () => { if (keyInput.getAttribute("aria-invalid") === "true") renderKey(keyProblem(keyInput.value.trim())); });
-$("#key-change").addEventListener("click", () => { keyForm.hidden = false; $("#key-saved").hidden = true; keyInput.focus(); });
-
 // ---- sending: every 4 s, all vehicles, exactly what they would report -----------------------
 async function send() {
   if (!running) return;
   if (document.hidden) return status("Paused while this tab is in the background. Keep it visible while filming.", "warn");
-  const key = sessionStorage.getItem(KEY_STORE);
-  if (!key) return status("Traffic is running but not sent: save the ingest key below.", "warn");
   if (inFlight) return;
   inFlight = true;
   const positions = traffic.reports(Date.now()), t0 = performance.now();
@@ -187,16 +152,16 @@ async function send() {
     for (let i = 0; i < positions.length; i += MAX_PER_CALL) {
       const res = await fetch(`${CONFIG.api}/positions`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-kohra-secret": key },
-        body: JSON.stringify({ positions: positions.slice(i, i + MAX_PER_CALL) }),
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ session: SESSION, positions: positions.slice(i, i + MAX_PER_CALL) }),
         signal: AbortSignal.timeout(8000),
       });
-      if (res.status === 401) {
-        sessionStorage.removeItem(KEY_STORE);
-        renderKey("AWS rejected this key. Paste the value of /kohra/ingest/shared_secret again.");
-        return status("AWS rejected the ingest key, so nothing was stored.", "error");
-      }
       const body = await res.json().catch(() => ({}));
+      if (res.status === 409) {  // another visitor holds the live run: stop here, their run shows on the right
+        running = false;
+        renderControls();
+        return status(body.message ?? "Someone else is running the live demo. Try again when it ends.", "warn");
+      }
       if (!res.ok) return status(`AWS replied ${res.status} at ${now()}: ${body.error ?? body.message ?? "no details"}. Retrying on the next send.`, "error");
       stored += body.stored; tracked += body.tracked; trackerErrors += body.tracker_errors;
     }
@@ -229,7 +194,6 @@ function frame(t) {
 }
 
 renderControls();
-renderKey();
 renderStats();
 requestAnimationFrame(frame);
 window.kohra = { get traffic() { return traffic; }, simMap, ccMap, BUS_ID };  // for console checks while testing

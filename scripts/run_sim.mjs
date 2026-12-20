@@ -1,8 +1,6 @@
 // Headless simulator: the same web/sim.js traffic, sent to the deployed ingest API every 4 s in real time.
 // For end-to-end tests and rehearsals without a browser. It only reports positions, like the page does.
-// Run (the secret goes from SSM straight into the environment, never printed):
-//   KOHRA_SECRET=$(aws ssm get-parameter --name /kohra/ingest/shared_secret --with-decryption --query Parameter.Value --output text) \
-//   node scripts/run_sim.mjs --minutes 12 --stop 60 --bus 90 --connected 8
+// Run: node scripts/run_sim.mjs --minutes 12 --stop 60 --bus 90 --connected 8
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { roadFromJson } from "../web/road.js";
@@ -14,8 +12,7 @@ const opt = { stretch: "crash", flow: 1200, minutes: 10, connected: 8, stop: 60,
 const STRETCHES = { crash: { kmFrom: 124, kmTo: 140, stopKm: 127, stopCw: "A2N" },
                     toll: { kmFrom: 88, kmTo: 104, stopKm: 100, stopCw: "A2N" } };
 const stretch = STRETCHES[opt.stretch];
-const secret = process.env.KOHRA_SECRET;
-if (!secret) { console.error("set KOHRA_SECRET"); process.exit(1); }
+const session = crypto.randomUUID();  // holds the one-sender lock for this run
 const api = opt.api || JSON.parse(execFileSync("aws", ["cloudformation", "describe-stacks", "--stack-name", "kohra",
   "--query", "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue", "--output", "json"])).at(0);
 
@@ -41,7 +38,7 @@ for (let k = 0; Date.now() - t0 < opt.minutes * 60_000; k++) {
   const positions = traffic.reports(tick);
   try {
     const res = await fetch(`${api}/positions`, { method: "POST", signal: AbortSignal.timeout(8000),
-      headers: { "content-type": "application/json", "x-kohra-secret": secret }, body: JSON.stringify({ positions }) });
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ session, positions }) });
     const body = await res.json();
     if (!res.ok) log(`HTTP ${res.status} ${JSON.stringify(body)}`);
     else {

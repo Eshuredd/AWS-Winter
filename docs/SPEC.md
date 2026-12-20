@@ -93,7 +93,7 @@ Positions flow in along the top row; Step Functions keeps the zone moving in the
 
 | Service | Job in Kohra | Why this one |
 | --- | --- | --- |
-| API Gateway (HTTP API) | Receives position batches from the simulator | Managed HTTPS endpoint; HTTP APIs have no API keys, so ingest checks a shared-secret header |
+| API Gateway (HTTP API) | Receives position batches from the simulator | Managed HTTPS endpoint. *(Changed on purpose on 20 Dec: the shared-secret header was removed so judges can run the demo live; ingest instead lets one sender at a time hold a lock (30 s lease, 20 min per run), because detection keeps a single stream of traffic.)* |
 | Lambda: ingest | Places vehicles on the road, stores every position in DynamoDB, forwards connected vehicles to the tracker in groups of 10, opens suspected incidents | The tracker accepts at most 10 devices per update call; detection rules are plain, unit-tested code |
 | Amazon Location: tracker | Holds connected vehicles' positions and checks them against geofences | Built-in geofence checking with ENTER events to EventBridge; default time-based filtering still evaluates every update. Heading, speed, carriageway and km go in the 4 allowed position properties |
 | Amazon Location: geofence collection | One warning-zone strip per active incident | Updated in place as the queue grows |
@@ -106,7 +106,7 @@ Positions flow in along the top row; Step Functions keeps the zone moving in the
 | DynamoDB | All positions (with TTL), incidents, warnings sent, replay results | Conditional writes stop duplicate warnings; the re-check reads latest positions here, not from the tracker, which stores only one update per 30 s |
 | Polly | Hindi warning in the Kajal neural voice, as OGG/Opus | Telegram's sendVoice accepts OGG/Opus directly; distances are rounded (1 km, 2 km) so each clip is made once and reused by its Telegram file ID. *(Changed on purpose on 18 Dec: under 500 m it says "just ahead" instead of rounding up to "about 1 km".)* |
 | S3 + CloudFront | Hosts the page | Cheap static hosting with a public link for judges |
-| Systems Manager Parameter Store | Keeps the Telegram bot token and the shared secret | Keeps secrets out of the code and repo |
+| Systems Manager Parameter Store | Keeps the Telegram bot token and chat ID | Keeps secrets out of the code and repo |
 | CloudWatch | Logs, each line tagged with the incident ID | Lets the video follow one incident through every service |
 
 The page checks the API every 2 seconds for new data, which is simpler than WebSockets and fast enough for a demo. Crash-to-phone times are worked out from timestamps stored in DynamoDB, not a custom metric.

@@ -71,3 +71,11 @@ def test_parse_caps_connected_vehicles_per_call():
 def test_parse_rejects_a_vid_sent_twice():
     with pytest.raises(ValueError):
         parse_positions({"positions": [GOOD, GOOD]})
+
+
+def test_session_id_is_checked():
+    from rules.ingest import parse_session
+    assert parse_session({"session": "a1b2c3d4-e5f6"}) == "a1b2c3d4-e5f6"
+    for bad in ({}, {"session": "short"}, {"session": "x" * 65}, {"session": "has space 123"}, {"session": 12345678}, []):
+        with pytest.raises(ValueError):
+            parse_session(bad)

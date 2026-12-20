@@ -6,6 +6,14 @@ from rules.config import MAX_BATCH, MAX_CLOCK_SKEW_MS, MAX_CONNECTED
 _VID = re.compile(r"^[A-Za-z0-9-]{1,32}$")
 
 
+def parse_session(body):
+    """The sender's random session id (one browser tab or script run): 8-64 letters, digits or dashes."""
+    s = body.get("session") if isinstance(body, dict) else None
+    if not isinstance(s, str) or not re.fullmatch(r"[A-Za-z0-9-]{8,64}", s):
+        raise ValueError("session must be 8-64 letters, digits or dashes")
+    return s
+
+
 def parse_positions(body, now_ms=None):
     """body: decoded JSON. now_ms: server clock, to reject positions far from it. Returns clean dicts or raises
     ValueError/TypeError/KeyError."""

@@ -92,19 +92,6 @@
 
       <p class="status" id="send-status" role="status">Paused. Nothing is sent while traffic is paused.</p>
 
-      <details class="owner" id="owner">
-      <summary>Send positions to AWS (owner's ingest key)</summary>
-      <form class="key-form" id="key-form" novalidate hidden>
-        <div class="field">
-          <label for="key">Ingest key</label>
-          <input class="input" id="key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-hint key-error">
-          <p class="hint" id="key-hint">The value of /kohra/ingest/shared_secret in SSM. Stored only in this browser.</p>
-          <p class="error" id="key-error" hidden></p>
-        </div>
-        <button class="btn" type="submit">Save key</button>
-      </form>
-      <p class="key-saved" id="key-saved" hidden>Ingest key saved for this tab. <button class="btn-link" id="key-change" type="button">Change key</button></p>
-      </details>
     </section>
 
     <section class="panel" id="cc" role="tabpanel" aria-labelledby="cc-title">

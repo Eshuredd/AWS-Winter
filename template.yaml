@@ -20,7 +20,7 @@ Resources:
       CorsConfiguration:
         AllowOrigins: ["http://localhost:8000", !Sub "https://${Site.DomainName}"]  # only our page
         AllowMethods: [GET, POST]
-        AllowHeaders: [content-type, x-kohra-secret]
+        AllowHeaders: [content-type]
 
   # ---- data -------------------------------------------------------------------------------------
   TicksTable:  # one item per simulator send: every vehicle placed on the road, plus its detection state
@@ -116,7 +116,6 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy: {TableName: !Ref TicksTable}
         - DynamoDBCrudPolicy: {TableName: !Ref IncidentsTable}
-        - SSMParameterReadPolicy: {ParameterName: kohra/ingest/shared_secret}
         - StepFunctionsExecutionPolicy: {StateMachineName: !GetAtt IncidentMachine.Name}
         - Statement:
             - Effect: Allow
@@ -215,7 +214,6 @@ Resources:
         - DynamoDBReadPolicy: {TableName: !Ref TicksTable}
         - DynamoDBReadPolicy: {TableName: !Ref IncidentsTable}
         - DynamoDBCrudPolicy: {TableName: !Ref ReplaysTable}
-        - SSMParameterReadPolicy: {ParameterName: kohra/ingest/shared_secret}
       Events:
         Post:
           Type: HttpApi

@@ -28,7 +28,7 @@ A fixed warning zone is overtaken by its own queue within minutes. Kohra's zone 
 
 ## Capabilities and Constraints
 
-- Simulated traffic on the real Yamuna Expressway route (km 124–140), both carriageways (Noida→Agra, Agra→Noida), about 1,200 vehicles/h per carriageway; inputs are "Start traffic", "Stop a vehicle at km 127", "Bus 027 enters at km 140", flow, and an ingest key.
+- Simulated traffic on the real Yamuna Expressway route (km 124–140), both carriageways (Noida→Agra, Agra→Noida), about 1,200 vehicles/h per carriageway; inputs are "Start traffic", "Stop a vehicle at km 127", "Bus 027 enters at km 140", and flow.
 - Control centre shows: incident (ID, km, carriageway, suspected/confirmed/clearing/closed), queue tail and length, warning zone, warned vehicles with seconds of warning, and the fixed-vs-moving replay chart.
 - Stack is fixed (see `CLAUDE.md`): plain HTML/CSS/JS, MapLibre GL JS, no framework, no build step, no new dependencies without asking. Served from S3 + CloudFront with a strict CSP.
 - Terminology: incident, suspected / confirmed / clearing / closed, queue tail, warning zone, carriageway, connected vehicle, bus 027, time-to-queue, seconds of warning, fixed vs moving zone.

@@ -8,9 +8,8 @@ from datetime import datetime
 
 import boto3
 
-cfn, ssm, geo, logs = (boto3.client(s) for s in ("cloudformation", "ssm", "location", "logs"))
+cfn, geo, logs = (boto3.client(s) for s in ("cloudformation", "location", "logs"))
 out = {o["OutputKey"]: o["OutputValue"] for o in cfn.describe_stacks(StackName="kohra")["Stacks"][0]["Outputs"]}
-secret = ssm.get_parameter(Name="/kohra/ingest/shared_secret", WithDecryption=True)["Parameter"]["Value"]
 incident = f"DAY1-{datetime.now():%H%M%S}"
 LON, ZONE_LAT0, ZONE_LAT1 = 77.62, 27.620, 27.630
 STEP = 80 / 3.6 * 4 / 111_000  # degrees of latitude per 4 s at 80 km/h
@@ -22,9 +21,9 @@ print(f"zone {incident} put; 027 starts ~1 km south of it at 80 km/h, one report
 lat, entered_at = ZONE_LAT0 - 0.009, None
 while lat < ZONE_LAT0 + 3 * STEP:
     now = time.time()
-    body = json.dumps({"positions": [{"vid": "027", "lat": lat, "lon": LON, "speed_kmh": 80, "heading": 0,
+    body = json.dumps({"session": f"drive027-{incident}", "positions": [{"vid": "027", "lat": lat, "lon": LON, "speed_kmh": 80, "heading": 0,
                                       "t": int(now * 1000), "connected": True}]}).encode()
-    req = urllib.request.Request(out["ApiUrl"] + "/positions", body, {"content-type": "application/json", "x-kohra-secret": secret})
+    req = urllib.request.Request(out["ApiUrl"] + "/positions", body, {"content-type": "application/json"})
     with urllib.request.urlopen(req, timeout=10) as r:
         res = json.load(r)
     inside = ZONE_LAT0 <= lat <= ZONE_LAT1

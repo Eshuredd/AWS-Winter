@@ -1,6 +1,5 @@
 """Small shared helpers for the handlers: DynamoDB number conversion, JSON logs, the route, the latest tick."""
 import base64
-import hmac
 import json
 import os
 from decimal import Decimal
@@ -52,11 +51,6 @@ def param(name):
     if name not in _cache:
         _cache[name] = _ssm.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"]
     return _cache[name]
-
-
-def authorized(event):
-    given = (event.get("headers") or {}).get("x-kohra-secret", "").encode()
-    return hmac.compare_digest(given, param("/kohra/ingest/shared_secret").encode())
 
 
 def body_json(event):

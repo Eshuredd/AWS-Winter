@@ -20,7 +20,7 @@ const STATUS = {
 };
 const TRIGGER = { geofence: "Geofence ENTER", "time-to-queue": "Time to queue" };
 
-export function startControlCentre({ top, mid, body, replay }, cfg, { road, map, lanes, getKey }) {
+export function startControlCentre({ top, mid, body, replay }, cfg, { road, map, lanes }) {
   // top (status) and mid (numbers) keep a steady height, so the lane view and map never jump when facts arrive
   top.innerHTML = `<p class="fresh" id="cc-fresh" aria-live="off"></p><div id="cc-main"></div><p class="sr-only" id="cc-announce" aria-live="polite"></p>`;
   body.innerHTML = `<div id="cc-facts"></div><div id="cc-decisions"></div><div id="cc-warned"></div>`;
@@ -221,13 +221,12 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
   function renderReplay(inc) {
     if (replayFor !== inc.id) { replayFor = inc.id; replayMsg = ""; }
     const r = last.replay && last.replay.incident_id === inc.id ? last.replay : null;
-    const canRun = !!getKey();
-    const button = canRun ? `<button class="btn" type="button" data-run>${r ? "Run replay again" : "Run replay now"}</button>` : "";
+    const button = `<button class="btn" type="button" data-run>${r ? "Run replay again" : "Run replay now"}</button>`;
     const msg = replayMsg ? `<p class="status" data-tone="${replayMsg.startsWith("Replay") ? "" : "error"}">${esc(replayMsg)}</p>` : "";
     if (!r) {
       set(parts.replay, `<section class="sect"><h3>Fixed vs moving zone</h3>
         <div class="state"><p>${inc.status === "closed" ? "The replay is running on this run's logged positions." : "The replay runs on this run's logged positions when the incident closes."}</p>
-        <p class="hint">${canRun ? "You can also run it now on what has been logged so far." : "Save the ingest key in the simulator panel to run it before then."}</p>${button}${msg}</div></section>`, bindRun);
+        <p class="hint">You can also run it now on what has been logged so far.</p>${button}${msg}</div></section>`, bindRun);
       return;
     }
     const s = r.summary, all = s.all ?? {}, before = s.before_1km ?? {}, after = s.after_1km ?? {};
@@ -272,9 +271,8 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
       btn.disabled = true; btn.textContent = "Running replay…";
       try {
         const res = await fetch(`${cfg.api}/replay`, { method: "POST", signal: AbortSignal.timeout(30000),
-          headers: { "content-type": "application/json", "x-kohra-secret": getKey() }, body: JSON.stringify({ incident_id: inc.id }) });
-        replayMsg = res.ok ? `Replay updated at ${at(Date.now())} IST.` : res.status === 401
-          ? "AWS rejected the ingest key. Save it again in the simulator panel." : `The replay failed (HTTP ${res.status}). Try again.`;
+          headers: { "content-type": "application/json" }, body: JSON.stringify({ incident_id: inc.id }) });
+        replayMsg = res.ok ? `Replay updated at ${at(Date.now())} IST.` : `The replay failed (HTTP ${res.status}). Try again.`;
       } catch {
         replayMsg = "The replay took longer than 30 s to answer; its result appears here when it finishes.";
       }

@@ -1,11 +1,11 @@
 """Fixed vs moving zone over one incident's logged ticks. Invoked by the zone Lambda when an incident closes, or by
-POST /replay {"incident_id"} (needs the ingest secret: a replay reads every stored tick of the run)."""
+POST /replay {"incident_id"}."""
 import os
 import time
 
 from boto3.dynamodb.conditions import Key
 
-from handlers.common import authorized, body_json, ddb, from_ddb, log, resp, to_ddb
+from handlers.common import body_json, ddb, from_ddb, log, resp, to_ddb
 from rules.replay import replay
 from rules.tick import decode
 
@@ -17,8 +17,6 @@ replays = ddb.Table(os.environ["REPLAYS_TABLE"])
 def handler(event, _ctx):
     api = "requestContext" in event
     if api:
-        if not authorized(event):
-            return resp(401, {"error": "unauthorized"})
         try:
             iid = str(body_json(event)["incident_id"])[:100]
         except (ValueError, TypeError, KeyError):

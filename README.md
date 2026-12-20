@@ -10,14 +10,14 @@ Built solo for Bharat Builds Winter Hacks (WeMakeDevs × AWS), 17–20 Dec 2026.
 
 ## How to try it
 
-A few minutes, nothing to install or sign up for:
+A few minutes, nothing to install or sign up for. All traffic is simulated.
 
-1. **Open the live page:** https://d2r5ub5ixuzpvg.cloudfront.net. The right panel (control centre) shows the last incident AWS handled: the queue, the moving warning zone, who was warned and how many seconds before they reached the queue. Further down, the replay runs the same logged traffic under a fixed 1 km zone and under Kohra's moving zone.
-2. **Play with the simulator** (left panel): click **Start traffic (not sent)**, then **Stop a vehicle at km 127**, and watch the queue form behind it. Without the ingest key this runs only in your browser and nothing is sent to AWS, so the control centre keeps showing the recorded run.
-3. **Watch a live run end to end in the video** (link above): the stop, AWS opening the incident 4 s later, the zone moving back, and bus 027's Hindi voice note.
-4. **Hear the warning:** open https://d2r5ub5ixuzpvg.cloudfront.net/driver.html and tap **Start trip**. During a live run it speaks bus 027's warning by itself. With no run in progress it says "No stopped traffic reported ahead of bus 027."
+1. **Open the live page:** https://d2r5ub5ixuzpvg.cloudfront.net. The right panel (control centre) shows what AWS decided: the incident, the queue, the moving warning zone, who was warned and how many seconds before they reached the queue. With no run in progress it shows the last recorded one, and further down the replay: the same logged traffic under a fixed 1 km zone and under Kohra's moving zone.
+2. **Run it live** (left panel): click **Start traffic**. Every 4 s the page sends every vehicle's position to AWS, as trackers would. Click **Stop a vehicle at km 127**: within a few seconds the control centre shows AWS opening the incident on its own, then the queue growing and the warning zone moving back. Click **Bus 027 enters at km 140**: about 8–10 minutes later, when it is a minute from the queue, AWS warns it with a Hindi voice note.
+3. **Hear the warning:** open https://d2r5ub5ixuzpvg.cloudfront.net/driver.html and tap **Start trip**. It speaks bus 027's warning by itself during a live run.
+4. **Or watch a full run in the video** (link above).
 
-**Why live runs need a key.** The ingest API accepts positions from anyone holding the shared key. Without that check, anyone on the internet could post fake stops, open fake incidents and send voice notes to a real phone. So live runs are done by the owner and the page shows the latest one. To run everything yourself, deploy your own copy ([Run it yourself](#run-it-yourself)).
+**One live run at a time.** AWS keeps a single stream of traffic, so the first visitor to start traffic holds the live run, for up to 20 minutes. It is released 30 s after they pause or close the tab. Anyone else who starts traffic meanwhile sees "Someone else is running the live demo" and can watch that run in the control centre.
 
 ## The problem
 
@@ -68,14 +68,14 @@ flowchart LR
 
 | Service | Job |
 | --- | --- |
-| API Gateway (HTTP API) | `POST /positions` (shared-secret header), `GET /state`, `POST /replay` |
+| API Gateway (HTTP API) | `POST /positions` (one sender at a time), `GET /state`, `POST /replay` |
 | Lambda × 5 | ingest, zone, warn, state, replay (Python 3.12, arm64, boto3 only) |
 | DynamoDB × 4 | ticks (TTL 2 days), incidents (sparse index of open ones), warnings (conditional write = once per vehicle), replays |
 | Step Functions Standard | one run per incident, 10 s loop, 2 h cap |
 | Amazon Location | tracker (connected vehicles only), geofence collection (one strip per incident), Standard dark map with the India political view |
 | EventBridge | geofence ENTER → warn |
 | Polly | Hindi warning, Kajal neural, OGG/Opus |
-| SSM Parameter Store | Telegram bot token, chat ID and ingest secret (never in the repo) |
+| SSM Parameter Store | Telegram bot token and chat ID (never in the repo) |
 | S3 + CloudFront | the page |
 | CloudWatch Logs | every line carries the incident ID |
 
@@ -117,7 +117,7 @@ After the queue passed 1 km, the fixed zone gave 0 s to 720 of the 722 vehicles 
 
 ## Tests
 
-`pytest -q` → **88 passed**: the rules (placement on the real route, first-stop detection, toll exclusion, queue tail, zone formula, time-to-queue, close, warn checks, the replay) are pure functions in `src/rules/`, tested without AWS.
+`pytest -q` → **89 passed**: the rules (placement on the real route, first-stop detection, toll exclusion, queue tail, zone formula, time-to-queue, close, warn checks, the replay) are pure functions in `src/rules/`, tested without AWS.
 
 ## Run it yourself
 
@@ -126,16 +126,15 @@ Needs an AWS account, AWS SAM CLI, Python 3.12, Node 20+ and a Telegram bot.
 ```bash
 # secrets go to SSM, typed by you (never in the repo)
 aws ssm put-parameter --name /kohra/telegram/bot_token --type SecureString --value "<token from BotFather>"
-aws ssm put-parameter --name /kohra/ingest/shared_secret --type SecureString --value "$(openssl rand -hex 24)"
 python scripts/voice_test.py        # send /start to your bot first; stores your chat ID and sends a test voice note
 sam build && sam deploy             # stack "kohra" in ap-south-1
 scripts/deploy_web.sh               # writes web/config.js, uploads the page, prints its URL
 ```
 
-Open the page, paste the ingest secret into the simulator panel, start traffic, stop a vehicle at km 127, and add bus 027. Or run it headless:
+Open the page, start traffic, stop a vehicle at km 127, and add bus 027. Or run it headless:
 
 ```bash
-KOHRA_SECRET=... node scripts/run_sim.mjs --minutes 18 --stop 15 --bus 25 --buskm 131.5 --restart 540
+node scripts/run_sim.mjs --minutes 18 --stop 15 --bus 25 --buskm 131.5 --restart 540
 ```
 
 ## Where things are
@@ -154,6 +153,7 @@ scripts/              route prep, run_sim.mjs (headless simulator), deploy_web.s
 
 ## Limits (stated plainly)
 
+- **Open for judging.** Anyone can send positions while the demo is up (rate-limited to 10 requests/s, one sender at a time, up to 20 minutes each). A real deployment would authenticate each fleet or tracker.
 - **Simulated traffic.** The simulator is a single-lane car-following model (IDM) per carriageway. Real traffic has lanes, overtaking and gaps that this does not model.
 - **GPS on divided roads.** The two carriageways' centre lines are 17–24 m apart between km 124 and 140. Real GPS error can be larger than that, so real use needs tuning: snapping uses heading when moving and keeps the last confident carriageway when stopped.
 - **Few trackers today.** The queue tail uses every vehicle's position. With only a few connected vehicles, the tail would be found later and less exactly.

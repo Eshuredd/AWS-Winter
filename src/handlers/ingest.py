@@ -1,4 +1,4 @@
-"""POST /positions: check the shared secret, place every vehicle on the road, store the tick, forward connected
+"""POST /positions: hold the one-sender lock, place every vehicle on the road, store the tick, forward connected
 vehicles to the tracker, and open a suspected incident on a first stop (starting its Step Functions run)."""
 import json
 import os
@@ -8,11 +8,11 @@ from datetime import datetime, timezone
 import boto3
 from botocore.exceptions import ClientError
 
-from handlers.common import (authorized, body_json, ddb, from_ddb, latest_tick, log, open_incidents, resp, road,
+from handlers.common import (body_json, ddb, from_ddb, latest_tick, log, open_incidents, resp, road,
                              to_ddb)
-from rules.config import POSITION_TTL_S, STATE_MAX_AGE_MS
+from rules.config import LOCK_LEASE_S, LOCK_MAX_S, POSITION_TTL_S, STATE_MAX_AGE_MS
 from rules.detect import find_incident, new_incident
-from rules.ingest import parse_positions
+from rules.ingest import parse_positions, parse_session
 from rules.tick import encode, process
 
 geo = boto3.client("location")
@@ -21,16 +21,20 @@ ticks = ddb.Table(os.environ["TICKS_TABLE"])
 incidents = ddb.Table(os.environ["INCIDENTS_TABLE"])
 TRACKER = os.environ["TRACKER_NAME"]
 MACHINE = os.environ["STATE_MACHINE"]
+LOCK = {"k": "lock", "t": 0}  # the one-sender lock, kept beside the ticks (latest_tick reads only k="tick")
+ConditionalFailed = ticks.meta.client.exceptions.ConditionalCheckFailedException
 
 
 def handler(event, _ctx):
-    if not authorized(event):
-        return resp(401, {"error": "unauthorized"})
     now = int(time.time() * 1000)
     try:
-        positions = parse_positions(body_json(event), now)
+        body = body_json(event)
+        session, positions = parse_session(body), parse_positions(body, now)
     except (ValueError, TypeError, KeyError) as e:
         return resp(400, {"error": str(e)[:200]})
+    if not _hold_lock(session, now // 1000):
+        return resp(409, {"error": "busy", "message": "Someone else is running the live demo. "
+                          "Their run shows in the control centre; try again when it ends."})
 
     # previous tick = every vehicle's detection state; strongly consistent so a stop 4 s ago is never missed
     last = latest_tick(ticks, consistent=True)
@@ -94,6 +98,27 @@ def handler(event, _ctx):
 
     return resp(200, {"stored": len(rows), "tracked": len(connected), "tracker_errors": len(errors),
                       "off_road": off_road, "opened": opened})
+
+
+def _hold_lock(session, now_s):
+    """One sender at a time (AWS keeps a single stream of traffic): renew this session's lease, or take the lock
+    when it is free or its holder stopped sending. False while someone else holds it, or this run hit its limit."""
+    names = {"#s": "session", "#u": "until", "#st": "started"}
+    try:
+        ticks.update_item(Key=LOCK, UpdateExpression="SET #u = :u", ConditionExpression="#s = :s AND #st > :cut",
+                          ExpressionAttributeNames=names,
+                          ExpressionAttributeValues={":s": session, ":u": now_s + LOCK_LEASE_S, ":cut": now_s - LOCK_MAX_S})
+        return True
+    except ConditionalFailed:
+        pass
+    try:
+        ticks.put_item(Item={**LOCK, "session": session, "started": now_s, "until": now_s + LOCK_LEASE_S},
+                       ConditionExpression="attribute_not_exists(k) OR #u < :now",
+                       ExpressionAttributeNames={"#u": "until"}, ExpressionAttributeValues={":now": now_s})
+        log(None, "live run started", session=session[:8])
+        return True
+    except ConditionalFailed:
+        return False
 
 
 def _open_incidents():
