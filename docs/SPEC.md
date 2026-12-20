@@ -35,7 +35,7 @@ The 4-day build is a working warning system fed by a highway simulator, with you
 ### Must have (Day 1–3)
 
 1. **Realistic traffic simulator**: the real Yamuna Expressway route with both carriageways (Noida→Agra and Agra→Noida). Vehicles enter at a steady flow of about 1,200 per hour per carriageway and follow the vehicle ahead, so a stopped vehicle produces a queue that keeps growing. A "Stop vehicle" button is the only input; nothing is told to AWS about it.
-2. **Connected fleet**: all simulated positions go to AWS every 4 seconds and are stored in DynamoDB. About 40 "connected" vehicles, including bus 027, are also sent to the Amazon Location tracker. This keeps costs down and matches reality, since few vehicles carry trackers today.
+2. **Connected fleet**: all simulated positions go to AWS every 4 seconds and are stored in DynamoDB. About 5% of vehicles, up to 20 "connected" ones including bus 027, are also sent to the Amazon Location tracker. *(Changed on purpose from about 40: half the tracker cost, and 20 was enough to measure warnings on both carriageways.)* This keeps costs down and matches reality, since few vehicles carry trackers today.
 3. **Incident detection on the first stop**: a single vehicle dropping from highway speed to a halt opens a suspected incident; a second stop or 60 s without movement confirms it.
 4. **Queue tracking and a moving warning zone** that stays ahead of the queue tail.
 5. **Carriageway and direction**: each vehicle is placed on the nearer one-way carriageway; only vehicles heading toward the queue are warned.

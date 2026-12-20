@@ -106,7 +106,7 @@ After the queue passed 1 km, the fixed zone gave 0 s to 720 of the 722 vehicles 
 
 ## Tests
 
-`pytest -q` → **80 passed**: the rules (placement on the real route, first-stop detection, toll exclusion, queue tail, zone formula, time-to-queue, close, warn checks, the replay) are pure functions in `src/rules/`, tested without AWS.
+`pytest -q` → **88 passed**: the rules (placement on the real route, first-stop detection, toll exclusion, queue tail, zone formula, time-to-queue, close, warn checks, the replay) are pure functions in `src/rules/`, tested without AWS.
 
 ## Run it yourself
 

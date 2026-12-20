@@ -9,6 +9,7 @@ import boto3
 
 from handlers import telegram
 from handlers.common import ddb, from_ddb, log, param, road, to_ddb
+from rules.road import place
 from rules.warning import caption, enter_check, hindi_text, rounded_km, should_warn
 
 polly = boto3.client("polly")
@@ -31,7 +32,11 @@ def handler(event, _ctx):
         s = road()[0][cw].s_at(km) if cw in road()[0] and km is not None else None
         if s is None:
             return log(iid, "skip: no carriageway on the ENTER event", vid=vid, source="geofence")
-        skip, distance = enter_check(inc, cw, s, speed)
+        # the 4 position properties have no room for wrong_way: re-place the ENTER position as ingest did
+        lon, lat = d.get("Position") or (None, None)
+        at = place(road()[0], lon, lat, speed, float(props["heading"]), cw) \
+            if lon is not None and speed is not None and "heading" in props else None
+        skip, distance = enter_check(inc, cw, s, speed, wrong_way=bool(at and at["wrong_way"]))
         if skip:
             return log(iid, f"skip: {skip}", vid=vid, source="geofence", speed_kmh=speed)
         w = {"incident_id": iid, "vid": vid, "source": "geofence", "speed_kmh": speed, "distance_m": round(distance),

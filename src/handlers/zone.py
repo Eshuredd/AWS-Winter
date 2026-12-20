@@ -100,11 +100,11 @@ def handler(event, _ctx):
         log(iid, f"status {before} -> {inc['status']}", reason=inc.get("closed_reason"))
     if inc["status"] == "closed":
         inc.pop("open", None)
-        try:
-            geo.batch_delete_geofence(CollectionName=COLLECTION, GeofenceIds=[iid])
-        except geo.exceptions.ResourceNotFoundException:
-            pass
     incidents.put_item(Item=to_ddb(inc))
     if inc["status"] == "closed":  # after the save, so the replay reads the closed incident and its closed_t
+        try:  # a failed delete must not block the close; a leftover strip warns no one (closed incidents are skipped)
+            geo.batch_delete_geofence(CollectionName=COLLECTION, GeofenceIds=[iid])
+        except Exception as e:  # noqa: BLE001
+            log(iid, "geofence delete failed", error=type(e).__name__)
         lam.invoke(FunctionName=REPLAY_FN, InvocationType="Event", Payload=json.dumps({"incident_id": iid}))
     return {"status": inc["status"]}
