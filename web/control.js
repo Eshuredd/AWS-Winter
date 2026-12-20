@@ -200,7 +200,8 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
   function warnedHtml(inc) {
     const ws = inc.warnings;
     const rows = ws.map((w) => {
-      const lead = w.lead_s != null ? `${fmt1.format(w.lead_s)}` : `<span class="muted">on the way · ETA ${fmt1.format(w.eta_s)}</span>`;
+      const lead = w.lead_s != null ? `${fmt1.format(w.lead_s)}` : inc.status === "closed"
+        ? `<span class="muted">run ended first</span>` : `<span class="muted">on the way · ETA ${fmt1.format(w.eta_s)}</span>`;
       const who = w.vid === BUS ? `<span class="id">027</span><span class="sub">${w.sent_t ? "Hindi voice note sent" : "sending"}</span>` : `<span class="id">${esc(w.vid)}</span>`;
       return `<tr data-t="${w.sent_t ?? w.t}"><td>${who}</td><td>${TRIGGER[w.source] ?? esc(w.source)}</td><td class="r">${Math.round(w.speed_kmh)}</td>
         <td class="r">${fmtInt.format(w.distance_m)}</td><td class="r">${at(w.t)}</td><td class="r">${lead}</td></tr>`;
