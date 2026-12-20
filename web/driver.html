@@ -6,10 +6,14 @@
   <title>Bus 027 driver screen · Kohra Chain-Stop</title>
   <meta name="description" content="Plays bus 027's fog-queue warning out loud on this phone. Traffic is simulated.">
   <meta name="theme-color" content="#0b0f14">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self' https://*.execute-api.ap-south-1.amazonaws.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: blob:; worker-src blob:; child-src blob:; media-src 'self'; connect-src 'self' https://*.execute-api.ap-south-1.amazonaws.com https://maps.geo.ap-south-1.amazonaws.com; base-uri 'none'; form-action 'none'; object-src 'none'">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111821'/%3E%3Crect x='6' y='10' width='20' height='3' rx='1.5' fill='%238696aa'/%3E%3Crect x='6' y='19' width='20' height='3' rx='1.5' fill='%237db3f5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css"
+        integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="app.css">
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"
+          integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous" defer></script>
   <style>
     .driver-shell, .driver-footer { max-width: 37rem; }
     .driver-main { display: grid; gap: var(--s-4); max-width: 37rem; margin-inline: auto; padding: var(--s-6) var(--gutter); }
@@ -29,6 +33,29 @@
     .driver-alert .hint { color: var(--n-200); overflow-wrap: anywhere; }
     .driver-card .err { color: var(--warning-text); }
     .driver-footer { display: grid; justify-items: start; }
+    .trip-card { gap: var(--s-3); }
+    .trip-card h2 { font-size: var(--t-20); }
+    #trip-map { height: clamp(260px, 42vh, 400px); }
+    .driver-side { display: grid; gap: var(--s-4); align-content: start; min-width: 0; }
+    .map-card { display: grid; gap: var(--s-3); min-width: 0; }
+    @media (min-width: 1000px) {
+      body:has(#map-card:not([hidden])) :is(.driver-shell, .driver-footer, .driver-main) { max-width: var(--content-max); }
+      .driver-main:has(#map-card:not([hidden])) { grid-template-columns: minmax(22rem, 28rem) 1fr; align-items: start; }
+      .map-card { position: sticky; top: var(--s-4); }
+      #trip-map { height: calc(100dvh - 13rem); min-height: 420px; }
+    }
+    .trip-now { font-weight: 600; color: var(--n-50); }
+    .trip-key { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); color: var(--n-400); font-size: var(--t-14); }
+    .trip-key span { display: inline-flex; align-items: center; gap: var(--s-2); }
+    .dot-stop { width: 12px; height: 12px; border-radius: 50%; background: var(--danger); }
+    .trip-log { display: grid; gap: var(--s-2); padding: 0; list-style: none; font-size: var(--t-14); }
+    .trip-log li { display: grid; grid-template-columns: 6.5ch 1fr; gap: var(--s-3); }
+    .trip-log time { color: var(--n-400); }
+    .speed-row { display: grid; gap: var(--s-1); padding-top: var(--s-3); border-top: 1px solid var(--border); }
+    .speed-row div { display: flex; align-items: center; gap: var(--s-3); }
+    .speed-row label { font-weight: 600; font-size: var(--t-14); }
+    .speed-row input { flex: 1; min-height: 44px; accent-color: var(--accent-500); }
+    .speed-row output { min-width: 3ch; font-weight: 600; }
     @starting-style { .driver-alert { opacity: .78; } }
     .driver-alert { transition: opacity var(--transition-fast); }
   </style>
@@ -47,9 +74,10 @@
 
   <main class="driver-main">
     <p class="sr-only" id="driver-announcement" role="alert" aria-atomic="true"></p>
+    <div class="driver-side">
     <section class="driver-card" id="idle" aria-labelledby="idle-title">
       <h2 id="idle-title">Voice warnings for bus 027</h2>
-      <p>Start the trip before driving. Hindi warnings play when bus 027 approaches stopped traffic.</p>
+      <p>Start trip runs a simulated trip on the Yamuna Expressway: a vehicle stops at km 127 and bus 027 drives toward it from km 131.5. The Hindi warning plays here when AWS warns the bus.</p>
       <button class="btn" data-primary id="start" type="button">Start trip</button>
       <p class="hint">Keep this page open and your phone’s sound on.</p>
       <p class="err" id="setup-error" role="status" hidden></p>
@@ -69,6 +97,28 @@
       <p class="feed-status num" id="checked"></p>
       <p class="err" id="err" hidden role="status"></p>
       <button class="btn end" id="stop" type="button">End trip</button>
+    </section>
+
+    <section class="driver-card trip-card" id="trip" hidden aria-labelledby="trip-title">
+      <h2 id="trip-title">Trip so far</h2>
+      <p class="trip-now num" id="trip-now" aria-live="polite"></p>
+      <ol class="trip-log num" id="trip-log"></ol>
+      <div class="speed-row" id="speed-row">
+        <label for="speed">Simulation speed</label>
+        <div><input type="range" id="speed" min="1" max="2" step="0.5" value="2" aria-describedby="speed-hint"><output class="num" id="speed-out" for="speed">2×</output></div>
+        <p class="hint" id="speed-hint"></p>
+      </div>
+      <p class="hint" id="sim-note"></p>
+    </section>
+    </div>
+
+    <section class="map-card" id="map-card" hidden aria-label="Trip map">
+      <div class="map" id="trip-map" role="region" aria-label="Map of bus 027 and the stopped vehicle"></div>
+      <p class="trip-key" aria-hidden="true">
+        <span><span class="bus-marker">Bus 027</span></span>
+        <span><span class="dot-stop"></span>Stopped vehicle</span>
+        <span><span class="sw-queue"></span>Queue behind it</span>
+      </p>
     </section>
   </main>
   <footer class="credits driver-footer">
