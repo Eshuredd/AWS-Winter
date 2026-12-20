@@ -65,7 +65,7 @@ const runBtn = $("#run"), stopBtn = $("#stop"), busBtn = $("#bus"), stretchSel =
 
 // why the stretch starts where it does: most of it is the road leading up to the stop, in the direction of travel
 function renderStretchWhy() {
-  $("#stretch-why").textContent = `Agra→Noida traffic drives from km ${stretch.kmTo} toward km ${stretch.kmFrom}. `
+  $("#stretch-why").textContent = `Agra to Noida traffic drives from km ${stretch.kmTo} toward km ${stretch.kmFrom}. `
     + `The vehicle stops at km ${stretch.stopKm}, so this view shows the ${stretch.kmTo - stretch.stopKm} km leading up to it and ${stretch.stopKm - stretch.kmFrom} km past it.`;
 }
 

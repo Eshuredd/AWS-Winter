@@ -179,8 +179,8 @@ export class LaneView {
 
     ctx.fillStyle = col.label;
     ctx.textAlign = "left";
-    ctx.fillText("Noida→Agra  →", 0, 10);
-    ctx.fillText("Agra→Noida  ←", 0, 116);
+    ctx.fillText("Noida to Agra: traffic moves left to right", 0, 10);
+    ctx.fillText("Agra to Noida: traffic moves right to left", 0, 116);
 
     for (const y of Object.values(rows)) {
       ctx.fillStyle = col.strip;
