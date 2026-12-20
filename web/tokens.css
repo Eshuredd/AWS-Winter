@@ -7,7 +7,7 @@
   --n-700: #2b3747; --n-500: #5b6b80; --n-400: #8696aa; --n-200: #c9d3df; --n-50: #eef2f6;
 
   /* the one accent: actions, focus, connected vehicles, bus 027 */
-  --accent-300: #7db3f5; --accent-500: #2f74d0; --accent-600: #2560b0;
+  --accent-200: #c6e2ff; --accent-300: #9bc9fb; --accent-500: #2f74d0; --accent-600: #2560b0;
 
   /* semantic, muted for dark */
   --danger: #e5605c;  --danger-subtle: rgba(229, 96, 92, .16);  --danger-text: #f29a96;   /* incident, stopped */
@@ -18,8 +18,8 @@
   --viz-moving: #338ced; --viz-fixed: #e76624;
 
   --border: rgba(255, 255, 255, .08);
-  --border-strong: rgba(255, 255, 255, .14);
-  --border-control: var(--n-500);  /* inputs and buttons: 3:1 against the panels */
+  --border-strong: rgba(210, 229, 255, .19);
+  --border-control: #6e8299;
 
   /* type: 12 captions/axes · 14 data · 16 body/controls · 20 panel titles · 28 key numbers */
   --t-12: .75rem; --t-14: .875rem; --t-16: 1rem; --t-20: 1.25rem; --t-28: 1.75rem;
@@ -36,4 +36,7 @@
 
   --ease-out: cubic-bezier(.23, 1, .32, 1);
   --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --transition-fast: 160ms var(--ease-out);
+  --content-max: 96rem;
+  --gutter: clamp(12px, 2.3vw, 32px);
 }

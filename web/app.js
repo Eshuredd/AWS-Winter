@@ -23,9 +23,26 @@ tick();
 setInterval(tick, 1000);
 {
   const tabs = [...document.querySelectorAll('[role="tab"]')], main = $(".panels");
+  const wide = matchMedia("(min-width: 900px)");
+  const syncPanels = () => {
+    for (const tab of tabs) {
+      const panel = document.getElementById(tab.dataset.panel);
+      if (wide.matches) {
+        panel.removeAttribute("role");
+        panel.removeAttribute("tabindex");
+        panel.setAttribute("aria-labelledby", `${tab.dataset.panel}-title`);
+      } else {
+        panel.setAttribute("role", "tabpanel");
+        panel.setAttribute("tabindex", "0");
+        panel.setAttribute("aria-labelledby", tab.id);
+      }
+    }
+  };
   const select = (tab) => {
+    if (main.dataset.active === tab.dataset.panel) return;
     for (const t of tabs) { t.setAttribute("aria-selected", t === tab); t.tabIndex = t === tab ? 0 : -1; }
     main.dataset.active = tab.dataset.panel;
+    window.scrollTo(0, 0);
   };
   tabs.forEach((t, i) => {
     t.addEventListener("click", () => select(t));
@@ -37,6 +54,8 @@ setInterval(tick, 1000);
       select(next); next.focus();
     });
   });
+  syncPanels();
+  wide.addEventListener("change", syncPanels);
 }
 
 function fatal(text) {
@@ -59,12 +78,16 @@ const lanes = new LaneView($("#sim-lanes"), road, stretch);
 const simMap = createMap($("#sim-map"), CONFIG, road, stretch);
 const ccLanes = new LaneView($("#cc-lanes"), road, stretch);
 const ccMap = createMap($("#cc-map"), CONFIG, road, stretch);
-startControlCentre({ top: $("#cc-top"), mid: $("#cc-mid"), body: $("#cc-body"), replay: $("#cc-replay-panel") }, CONFIG, { road, map: ccMap, lanes: ccLanes });
+startControlCentre({
+  top: $("#cc-top"), mid: $("#cc-mid"), body: $("#cc-body"),
+  replay: $("#cc-replay-panel"), replayLink: $("#replay-link"),
+}, CONFIG, { road, map: ccMap, lanes: ccLanes });
 
 const runBtn = $("#run"), stopBtn = $("#stop"), busBtn = $("#bus"), stretchSel = $("#stretch");
 
 // why the stretch starts where it does: most of it is the road leading up to the stop, in the direction of travel
 function renderStretchWhy() {
+  $("#stretch-range").textContent = `km ${stretch.kmFrom}–${stretch.kmTo}`;
   $("#stretch-why").textContent = `Agra to Noida traffic drives from km ${stretch.kmTo} toward km ${stretch.kmFrom}. `
     + `The vehicle stops at km ${stretch.stopKm}, so this view shows the ${stretch.kmTo - stretch.stopKm} km leading up to it and ${stretch.stopKm - stretch.kmFrom} km past it.`;
 }
@@ -76,7 +99,7 @@ function renderControls() {
   stopBtn.toggleAttribute("data-primary", running && !stopped);
   stopBtn.disabled = !running;
   const bus = traffic.hasBus();
-  busBtn.textContent = bus ? "Bus 027 is on the stretch" : `Bus 027 enters at km ${stretch.busKm}`;
+  busBtn.textContent = bus ? "Bus 027 on route" : `Add bus 027 at km ${stretch.busKm}`;
   busBtn.disabled = !running || bus;
   stretchSel.disabled = running;
   $("#stretch-hint").hidden = !running;
@@ -92,13 +115,21 @@ function renderStats() {
   $("#st-bus").innerHTML = bus ? `km ${bus.km.toFixed(1)} <small>${Math.round(bus.kmh)} km/h</small>` : "Not added";
 }
 
-const note = (text) => { $("#sim-note").textContent = text; };
+const note = (text) => {
+  const el = $("#sim-note");
+  el.hidden = !text;
+  el.textContent = text;
+};
 const status = (text, tone = "") => { const el = $("#send-status"); el.textContent = text; el.dataset.tone = tone; };
 
 runBtn.addEventListener("click", () => {
+  if (!running && !checkFlow()) {
+    flow.focus();
+    return;
+  }
   running = !running;
-  if (!running) status("Paused. Nothing is sent while traffic is paused.");
-  else status("Running. First send within 4 s.");
+  if (!running) status("Traffic paused");
+  else status("Traffic running · first send within 4 s", "ok");
   renderControls();
 });
 
@@ -128,6 +159,9 @@ stretchSel.addEventListener("change", () => {
   for (const v of [lanes, ccLanes]) v.setStretch(stretch);
   simMap.setStretch(stretch);
   ccMap.setStretch(stretch);
+  lanes.draw(traffic.snapshot());
+  simMap.setVehicles(traffic.snapshot(true));
+  renderStats();
   note(`New traffic on km ${stretch.kmFrom}–${stretch.kmTo}.`);
   renderStretchWhy();
   renderControls();
@@ -174,7 +208,7 @@ async function send() {
     }
     const ms = Math.round(performance.now() - t0);
     status(`Sent ${fmtInt.format(stored)} positions (${tracked} connected) at ${now()} · reply in ${ms} ms`
-      + (trackerErrors ? ` · ${trackerErrors} tracker errors` : ""), trackerErrors ? "warn" : "");
+      + (trackerErrors ? ` · ${trackerErrors} tracker errors` : ""), trackerErrors ? "warn" : "ok");
   } catch {
     status(`Couldn't reach AWS at ${now()}. Traffic keeps running; the next send is in 4 s.`, "error");
   } finally {
@@ -188,9 +222,11 @@ let last = performance.now(), lastSlow = 0, hadBus = false;
 function frame(t) {
   const dt = Math.min(1, (t - last) / 1000);  // a throttled background tab simply pauses the simulation
   last = t;
-  if (running) for (let done = 0; done < dt; done += 0.2) traffic.step(Math.min(0.2, dt - done));
-  lanes.draw(traffic.snapshot());
-  if (t - lastSlow > 500) {
+  if (running) {
+    for (let done = 0; done < dt; done += 0.2) traffic.step(Math.min(0.2, dt - done));
+    lanes.draw(traffic.snapshot());
+  }
+  if (running && t - lastSlow > 500) {
     lastSlow = t;
     simMap.setVehicles(traffic.snapshot(true));
     renderStats();
@@ -203,5 +239,7 @@ function frame(t) {
 renderControls();
 renderStretchWhy();
 renderStats();
+lanes.draw(traffic.snapshot());
+simMap.setVehicles(traffic.snapshot(true));
 requestAnimationFrame(frame);
 window.kohra = { get traffic() { return traffic; }, simMap, ccMap, BUS_ID };  // for console checks while testing

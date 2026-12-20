@@ -20,9 +20,9 @@ const STATUS = {
 };
 const TRIGGER = { geofence: "Geofence ENTER", "time-to-queue": "Time to queue" };
 
-export function startControlCentre({ top, mid, body, replay }, cfg, { road, map, lanes }) {
-  // top (status) and mid (numbers) keep a steady height, so the lane view and map never jump when facts arrive
-  top.innerHTML = `<p class="fresh" id="cc-fresh" aria-live="off"></p><div id="cc-main"></div><p class="sr-only" id="cc-announce" aria-live="polite"></p>`;
+export function startControlCentre({ top, mid, body, replay, replayLink }, cfg, { road, map, lanes }) {
+  top.innerHTML = `<div id="cc-main"></div><p class="fresh feed-status" id="cc-fresh" aria-live="off">Connecting to AWS…</p><p class="sr-only" id="cc-announce" aria-live="polite"></p>`;
+  replayLink.addEventListener("click", () => replay.focus({ preventScroll: true }));
   body.innerHTML = `<div id="cc-facts"></div><div id="cc-decisions"></div><div id="cc-warned"></div>`;
   const parts = { fresh: top.querySelector("#cc-fresh"), main: top.querySelector("#cc-main"), mid, facts: body.querySelector("#cc-facts"),
     decisions: body.querySelector("#cc-decisions"), warned: body.querySelector("#cc-warned"), replay };
@@ -34,13 +34,15 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
   // only touch the DOM when a section's content changed: keeps focus, scroll and open <details> stable
   const set = (el, html, after) => {
     if (el.dataset.html === html) return;
+    const open = [...el.querySelectorAll("details[data-key][open]")].map((d) => d.dataset.key);
     el.dataset.html = html;
     el.innerHTML = html;
+    for (const k of open) el.querySelector(`details[data-key="${k}"]`)?.setAttribute("open", "");
     after?.(el);
   };
 
-  set(parts.main, `<div class="inc" aria-busy="true"><div class="skeleton" style="width:60%"></div><div class="skeleton" style="width:40%"></div></div>`);
-  addMapLayers(map.map);
+  set(parts.main, `<div class="inc" aria-busy="true"><div class="skeleton" style="width:45%"></div><div class="skeleton" style="width:62%"></div></div>`);
+  if (map.map) addMapLayers(map.map);
 
   // one request at a time: the next poll is scheduled when this one ends, and an answer that a newer poll
   // (Retry, Run replay) has overtaken is dropped, so the view never jumps back to older data
@@ -65,6 +67,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
   function render() {
     if (!last) {  // never loaded: full error state with a retry
       if (!error) return;
+      parts.fresh.hidden = true;
       set(parts.main, `<div class="state" data-tone="error"><p>Can't load incidents from AWS (${esc(error)}). Retrying every 2 s.</p>
         <button class="btn" type="button" data-retry>Retry now</button></div>`,
         (el) => el.querySelector("[data-retry]").addEventListener("click", poll));
@@ -73,19 +76,22 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
     const age = last.tick_t ? Math.max(0, last.now - last.tick_t) : null;
     const inc = last.incidents[0];
     // no traffic is a normal state for a visitor, not a warning: say what is on screen instead
-    parts.fresh.dataset.tone = error ? "error" : "";
+    parts.fresh.hidden = false;
+    parts.fresh.dataset.tone = error ? "error" : age != null && age <= 30_000 ? "ok" : "";
     parts.fresh.textContent = error
       ? `Can't reach AWS (${error}). Showing what AWS reported at ${at(lastOk)} IST; retrying every 2 s.`
       : age === null || age > 30_000
-        ? inc ? `No traffic is running. Showing the last recorded incident, opened ${fmtDay.format(inc.opened_t)} IST.`
+        ? inc ? `Last recorded run · ${fmtDay.format(inc.opened_t)} IST`
           : `AWS has received no positions ${age === null ? "yet" : `since ${at(last.tick_t)} IST`}. Start traffic in the simulator.`
-        : `AWS last received positions at ${at(last.tick_t)} IST · ${fmtInt.format(last.vehicles_seen)} vehicles placed on the road, ${last.connected.length} connected.`;
+        : `AWS update ${at(last.tick_t)} IST · ${fmtInt.format(last.vehicles_seen)} vehicles · ${last.connected.length} connected`;
+    replayLink.hidden = !inc;
 
     drawOverlays(inc);
     set(parts.mid, midHtml(inc));
     if (!inc) {
-      set(parts.main, `<div class="inc"><p class="inc-where">No incident yet.</p><p class="hint">Stop a vehicle in the simulator. AWS has to spot it from the traffic alone: nobody tells it where the crash is.</p></div>`);
+      set(parts.main, `<div class="inc"><p class="inc-where">No incident yet</p><p class="hint">Start traffic and stop a vehicle in the simulator to see what AWS detects.</p></div>`);
       set(parts.facts, ""); set(parts.decisions, ""); set(parts.warned, ""); set(parts.replay, "");
+      chartObserver?.disconnect();
       return;
     }
     set(parts.main, headHtml(inc));
@@ -124,31 +130,24 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
     return `<article class="inc" data-tone="${tone}">
       <div class="inc-head">
         <span class="pill" data-tone="${tone}">${inc.status === "closed" ? "" : `<span class="pill-dot" aria-hidden="true"></span>`}${esc(badge)}</span>
-        <span class="id">${esc(inc.id)}</span>
+        <span class="id inc-id">${esc(inc.id)}</span>
       </div>
-      <p class="inc-where">${CW[inc.cw]} · first stop at km ${fmtKm.format(inc.km)} · opened ${at(inc.opened_t)} IST</p>
+      <p class="inc-where"><strong>km ${fmtKm.format(inc.km)}</strong> <span>${CW[inc.cw]} · opened ${at(inc.opened_t)} IST</span></p>
     </article>`;
   }
 
-  // always the same six cells and one zone line, filled or not, so the map below keeps its place
   function midHtml(inc) {
     const open = !inc || inc.status !== "closed";
     const zoneLen = inc?.zone_km0 != null ? Math.abs(inc.zone_km0 - inc.zone_km1) : null;
     const n = inc?.warnings.length;
     const bus = inc?.warnings.find((w) => w.vid === BUS);
-    const toVoice = bus?.sent_t ? `${fmt1.format((bus.sent_t - inc.first_report_t) / 1000)} <small>s</small>` : bus ? "<small>sending</small>" : "–";
     const lead = bus ? (bus.lead_s != null ? `${fmt1.format(bus.lead_s)} <small>s</small>` : open ? "<small>on the way</small>" : "<small>run ended first</small>") : "–";
-    return `<dl class="stats stats-key">
-        <div><dt>Queue</dt><dd>${inc?.queue_m != null ? `${fmtInt.format(inc.queue_m)} <small>m</small>` : "–"}</dd></div>
-        <div><dt>Queue tail</dt><dd>${inc?.tail_km != null ? `km ${fmtKm.format(inc.tail_km)}` : "–"}</dd></div>
+    return `<dl class="stats metric-strip">
+        <div><dt>Queue length</dt><dd>${inc?.queue_m != null ? `${fmtInt.format(inc.queue_m)} <small>m</small>` : "–"}</dd></div>
         <div><dt>Warning zone${open ? "" : " (last)"}</dt><dd>${zoneLen != null ? `${fmt1.format(zoneLen)} <small>km</small>` : "–"}</dd></div>
-        <div><dt>Warned</dt><dd>${n != null ? `${n} <small>${n === 1 ? "vehicle" : "vehicles"}</small>` : "–"}</dd></div>
-        <div class="span2"><dt>First stop to bus 027 voice note</dt><dd>${toVoice}</dd></div>
-        <div class="span2"><dt>Bus 027 warned before reaching the queue</dt><dd>${lead}</dd></div>
-      </dl>
-      <p class="zone-line"><span class="sw sw-zone" aria-hidden="true"></span>${inc?.zone_km0 != null
-        ? `Zone from km ${fmtKm.format(inc.zone_km0)} to km ${fmtKm.format(inc.zone_km1)}, ${CW[inc.cw]} only, ending 50 m past the queue tail.`
-        : "The zone appears once AWS has found the queue tail."}</p>`;
+        <div><dt>Vehicles warned</dt><dd>${n ?? "–"}</dd></div>
+        <div><dt>Bus 027 warned before the queue</dt><dd>${lead}</dd></div>
+      </dl>`;
   }
 
   function factsHtml(inc, others) {
@@ -168,11 +167,11 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
     const said = bus && clips?.[k] ? `<figure class="voice"><blockquote lang="hi">${esc(clips[k].hi)}</blockquote>
       <figcaption>What bus 027 heard (Amazon Polly, Kajal): “${esc(clips[k].en)}”</figcaption></figure>` : "";
     return `<section class="sect">
-      ${about ? `<p class="hint">${about}</p>` : ""}
-      ${para(key)}
       ${said}
-      ${more.length ? `<details><summary>Confirmation and zone size</summary>${para(more)}</details>` : ""}
-      ${others.length ? `<p class="hint">Also shown: ${others.map((o) => `<span class="id">${esc(o.id)}</span> (${esc(o.status)})`).join(", ")}.</p>` : ""}
+      <details data-key="facts"><summary>Timeline and zone size</summary>
+        ${para(key)}${about ? `<p class="hint">${about}</p>` : ""}${more.length ? para(more) : ""}
+        ${others.length ? `<p class="hint">Also shown: ${others.map((o) => `<span class="id">${esc(o.id)}</span> (${esc(o.status)})`).join(", ")}.</p>` : ""}
+      </details>
     </section>`;
   }
 
@@ -188,13 +187,12 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
     const rows = vs.map((v) => `<tr data-decision="${v.decision === "warned" ? "warned" : ""}"><td class="id">${esc(v.vid)}</td><td>${CW[v.cw]}</td>
       <td class="r">${fmtKm.format(v.km)}</td><td class="r">${Math.round(v.speed_kmh)}</td>
       <td>${TEXT[v.decision] ?? esc(v.decision)}${v.secs != null && v.decision !== "warned" ? `<span class="sub-muted">${fmtInt.format(v.secs)} s from the queue tail</span>` : ""}</td></tr>`).join("");
-    return `<section class="sect">
-      <h3>Every connected vehicle, and what AWS decided</h3>
+    return `<details class="sect" data-key="decisions"><summary>Every connected vehicle, and what AWS decided</summary>
       <p class="hint">Updated every 10 s by the incident's Step Functions run. Only vehicles on ${CW[inc.cw]} heading into the queue are warned.</p>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Connected vehicles and AWS decisions"><table class="tbl">
         <thead><tr><th scope="col">Vehicle</th><th scope="col">Carriageway</th><th scope="col" class="r">km</th><th scope="col" class="r">km/h</th><th scope="col">Decision</th></tr></thead>
         <tbody>${rows}</tbody></table></div>
-    </section>`;
+    </details>`;
   }
 
   function warnedHtml(inc) {
@@ -206,8 +204,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
       return `<tr data-t="${w.sent_t ?? w.t}"><td>${who}</td><td>${TRIGGER[w.source] ?? esc(w.source)}</td><td class="r">${Math.round(w.speed_kmh)}</td>
         <td class="r">${fmtInt.format(w.distance_m)}</td><td class="r">${at(w.t)}</td><td class="r">${lead}</td></tr>`;
     }).join("");
-    return `<section class="sect">
-      <h3>Warned vehicles</h3>
+    return `<details class="sect" data-key="warned"><summary>Warned vehicles${ws.length ? ` (${ws.length})` : ""}</summary>
       <p class="hint">Connected vehicles on ${CW[inc.cw]} heading into the queue, once each. Warning time is measured: from the warning to the moment the vehicle reached the queue.</p>
       ${ws.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Warned vehicles"><table class="tbl">
         <thead><tr><th scope="col">Vehicle</th><th scope="col">Trigger</th><th scope="col" class="r">km/h</th>
@@ -215,53 +212,75 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
         <tbody>${rows}</tbody></table></div>`
         : inc.status === "closed" ? `<div class="state"><p>No connected vehicle reached the zone during this incident.</p></div>`
         : `<div class="state"><p>No vehicle warned yet.</p><p class="hint">A connected vehicle is warned when it enters the zone or is within about 60 s of the queue tail.</p></div>`}
-    </section>`;
+    </details>`;
   }
 
-  let replayFor = null;
+  let replayFor = null, pendingReplay = null, chartObserver;
   function renderReplay(inc) {
     if (replayFor !== inc.id) { replayFor = inc.id; replayMsg = ""; }
     const r = last.replay && last.replay.incident_id === inc.id ? last.replay : null;
-    const button = `<button class="btn" type="button" data-run>${r ? "Run replay again" : "Run replay now"}</button>`;
+    const running = pendingReplay === inc.id;
+    const button = `<button class="btn" type="button" data-run ${running ? "disabled" : ""}>${running ? "Running replay…" : r ? "Run replay again" : "Run replay now"}</button>`;
     const msg = replayMsg ? `<p class="status" data-tone="${replayMsg.startsWith("Replay") ? "" : "error"}">${esc(replayMsg)}</p>` : "";
     if (!r) {
-      set(parts.replay, `<section class="sect"><h3>Fixed vs moving zone</h3>
+      chartObserver?.disconnect();
+      set(parts.replay, `<section class="sect"><h2>Fixed vs moving zone</h2>
         <div class="state"><p>${inc.status === "closed" ? "The replay is running on this run's logged positions." : "The replay runs on this run's logged positions when the incident closes."}</p>
         <p class="hint">You can also run it now on what has been logged so far.</p>${button}${msg}</div></section>`, bindRun);
       return;
     }
     const s = r.summary, all = s.all ?? {}, before = s.before_1km ?? {}, after = s.after_1km ?? {};
     const avg = (g, k) => (g.n ? `${fmt1.format(g[k])} s` : "–");
-    const title = after.n
-      ? `Moving zone ${fmt1.format(after.moving_avg_s)} s, fixed 1 km zone ${fmt1.format(after.fixed_avg_s)} s of warning on average, for vehicles that reached the queue after it passed 1 km.`
-      : all.n ? `Moving zone ${fmt1.format(all.moving_avg_s)} s, fixed 1 km zone ${fmt1.format(all.fixed_avg_s)} s of warning on average. The queue stayed under 1 km in this run.`
-        : "No vehicle reached the queue in this run, so there is nothing to compare yet.";
+    const group = after.n ? after : all;
+    const comparison = after.n ? "After the queue passed 1 km" : "Across all vehicles that reached the queue";
+    const maxAvg = Math.max(group.fixed_avg_s || 0, group.moving_avg_s || 0, 1);
+    const bar = (name, key, variant) => `<div class="compare-row" data-series="${variant}">
+      <dt>${name}</dt><dd>${avg(group, key)}
+        <span class="compare-track" aria-hidden="true"><span style="width:${Math.max(0, group[key]) * 100 / maxAvg}%"></span></span>
+      </dd>
+    </div>`;
     const row = (name, g) => g.n ? `<tr><th scope="row">${name}</th><td class="r">${g.n}</td><td class="r">${avg(g, "fixed_avg_s")}</td><td class="r">${g.fixed_zero}</td><td class="r">${avg(g, "moving_avg_s")}</td><td class="r">${g.moving_zero}</td></tr>` : "";
     const html = `<section class="sect replay">
-      <h3 tabindex="-1">${title}</h3>
-      <p class="hint">Replay of every logged position from ${at(inc.opened_t)} to ${at(r.until_t)} (${fmtInt.format(r.ticks)} sends). Both rules see the same traffic; each vehicle that reached the queue, connected or not, gets the seconds between first entering the zone and reaching the queue. The fixed zone is drawn once, 1 km behind the first stop.</p>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Replay summary"><table class="tbl">
-        <thead><tr><th scope="col">Reached the queue</th><th scope="col" class="r">Vehicles</th><th scope="col" class="r">Fixed, avg</th><th scope="col" class="r">Fixed: no warning</th><th scope="col" class="r">Moving, avg</th><th scope="col" class="r">Moving: no warning</th></tr></thead>
-        <tbody>${after.n ? row("Before the queue passed 1 km", before) : ""}${row("After it passed 1 km", after)}${row("All", all)}</tbody></table></div>
-      ${r.vehicles?.length ? `<figure class="chart">
-        <figcaption class="legend"><span><span class="key key-moving" aria-hidden="true"></span>Moving zone</span><span><span class="key key-fixed" aria-hidden="true"></span>Fixed 1 km zone</span><span class="muted">Each vehicle shown twice, once per rule</span></figcaption>
-        <div class="chart-plot" role="img" aria-label="${esc(title)}"></div>
+      <div class="replay-head">
+        <div><h2>Fixed vs moving zone</h2><p class="hint">Same recorded traffic, two warning rules.</p></div>
+        ${button}
+      </div>
+      ${msg}
+      <div class="replay-layout">
+        <section class="comparison" aria-label="Average warning time">
+          <h3>Average warning time</h3>
+          ${group.n ? `<p class="hint">${comparison} · ${fmtInt.format(group.n)} vehicles</p>
+            <dl>${bar("Moving zone", "moving_avg_s", "moving")}${bar("Fixed 1 km zone", "fixed_avg_s", "fixed")}</dl>
+            ${after.n ? "" : `<p class="hint">No arrivals at a queue longer than 1 km.</p>`}`
+            : `<p class="hint">No vehicle reached the queue in this run.</p>`}
+          <p class="hint">Recorded ${at(inc.opened_t)}–${at(r.until_t)} IST · ${fmtInt.format(r.ticks)} position batches</p>
+        </section>
+        ${r.vehicles?.length ? `<figure class="chart">
+        <figcaption class="legend"><span><span class="key key-moving" aria-hidden="true"></span>Moving zone</span><span><span class="key key-fixed" aria-hidden="true"></span>Fixed 1 km zone</span></figcaption>
+        <div class="chart-plot" role="img" aria-label="Seconds of warning by queue arrival time. Exact values are in the vehicle results table below."></div>
         <div class="tooltip" hidden></div>
-      </figure>
-      <details><summary>Table: seconds of warning for each of the ${r.vehicles.length} vehicles</summary>
+      </figure>` : ""}
+      </div>
+      ${all.n ? `<details><summary>Replay summary by queue length</summary>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Replay summary"><table class="tbl">
+          <thead><tr><th scope="col">Reached the queue</th><th scope="col" class="r">Vehicles</th><th scope="col" class="r">Fixed, avg</th><th scope="col" class="r">Fixed: no warning</th><th scope="col" class="r">Moving, avg</th><th scope="col" class="r">Moving: no warning</th></tr></thead>
+          <tbody>${after.n ? row("Before the queue passed 1 km", before) : ""}${row("After it passed 1 km", after)}${row("All", all)}</tbody></table></div>
+      </details>` : ""}
+      ${r.vehicles?.length ? `<details><summary>Warning time for all ${r.vehicles.length} vehicles</summary>
         <div class="table-wrap tall" tabindex="0" role="region" aria-label="Seconds of warning for each vehicle"><table class="tbl"><thead><tr><th scope="col">Vehicle</th><th scope="col" class="r">Reached queue, min after the stop</th><th scope="col" class="r">Queue then, m</th><th scope="col" class="r">Fixed zone, s</th><th scope="col" class="r">Moving zone, s</th></tr></thead>
         <tbody>${r.vehicles.map((v) => `<tr><td class="id">${esc(v.vid)}</td><td class="r">${fmt1.format(v.arrived_s / 60)}</td><td class="r">${fmtInt.format(v.queue_m)}</td><td class="r">${fmt1.format(v.fixed_s)}</td><td class="r">${fmt1.format(v.moving_s)}</td></tr>`).join("")}</tbody></table></div>
       </details>` : ""}
-      ${button}${msg}
     </section>`;
     set(parts.replay, html, (el) => {
+      chartObserver?.disconnect();
       bindRun(el);
       const fig = el.querySelector(".chart");
       if (fig) {
         const draw = () => drawChart(fig, r);
         draw();
         let w = fig.clientWidth;
-        new ResizeObserver(() => { if (fig.clientWidth !== w) { w = fig.clientWidth; draw(); } }).observe(fig);
+        chartObserver = new ResizeObserver(() => { if (fig.clientWidth !== w) { w = fig.clientWidth; draw(); } });
+        chartObserver.observe(fig);
       }
     });
   }
@@ -269,6 +288,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
   function bindRun(el) {
     el.querySelector("[data-run]")?.addEventListener("click", async (e) => {
       const btn = e.currentTarget, inc = last.incidents[0];
+      pendingReplay = inc.id;
       btn.disabled = true; btn.textContent = "Running replay…";
       try {
         const res = await fetch(`${cfg.api}/replay`, { method: "POST", signal: AbortSignal.timeout(30000),
@@ -277,6 +297,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
       } catch {
         replayMsg = "The replay took longer than 30 s to answer; its result appears here when it finishes.";
       }
+      pendingReplay = null;
       delete parts.replay.dataset.html;  // force a redraw with the message
       await poll();
       (parts.replay.querySelector("[data-run]") ?? parts.replay.querySelector("h3"))?.focus();  // the old button was replaced
@@ -309,6 +330,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
       cw: live.cw, zoneKm: [live.zone_km0, live.zone_km1], queueKm: [live.tail_km, live.km], incidentKm: live.km,
       prevZoneKm0: closed || zoneStep.id !== live.id ? null : zoneStep.prev, muted: closed,
     } : live ? { cw: live.cw, incidentKm: live.km, muted: closed } : null);
+    if (!map.map) return;
     map.setVehicles(vehicles);
     const m = map.map, line = (km0, km1) => {
       const s0 = cw.sAt(km0), s1 = cw.sAt(km1);
@@ -333,10 +355,11 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
   const mkTag = (kind) => {
     const el = Object.assign(document.createElement("div"), { className: "map-tag" });
     el.dataset.kind = kind;
+    el.setAttribute("aria-hidden", "true");  // the same queue and zone values appear in the incident summary
     el.innerHTML = `<span class="sw sw-${kind}" aria-hidden="true"></span><span></span>`;
     return new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -10] });
   };
-  const tags = { zone: mkTag("zone"), queue: mkTag("queue") };
+  const tags = map.map ? { zone: mkTag("zone"), queue: mkTag("queue") } : null;
   function tag(marker, p, text) {
     if (!p) { marker.remove(); return; }
     const t = marker.getElement().lastChild;
@@ -346,8 +369,8 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
 
   // keep the zone and the incident in view: fit once per incident, and again whenever the zone grows out of view
   let fittedFor = null, userMovedAt = 0;
-  map.map.on("dragstart", () => { userMovedAt = Date.now(); });
-  map.map.on("zoomstart", (e) => { if (e.originalEvent) userMovedAt = Date.now(); });
+  map.map?.on("dragstart", () => { userMovedAt = Date.now(); });
+  map.map?.on("zoomstart", (e) => { if (e.originalEvent) userMovedAt = Date.now(); });
   function follow(live, coords) {
     const m = map.map;
     if (!m.getContainer().clientWidth || !coords.length) return;

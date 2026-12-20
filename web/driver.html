@@ -11,57 +11,70 @@
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="app.css">
   <style>
-    .drv { display: flex; flex-direction: column; gap: var(--s-4); max-width: 560px; margin: 0 auto; padding: var(--s-4); }
-    .card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-4); padding: var(--s-6) var(--s-4);
-            border-radius: var(--r-3); background: var(--n-900); }
-    .card h2 { font-size: var(--t-28); }
-    .card .btn { width: 100%; min-height: 56px; font-size: var(--t-20); }
-    .hint { font-size: var(--t-16); color: var(--n-400); }
-    .alert { background: var(--danger-subtle); box-shadow: inset 0 0 0 1px rgba(229, 96, 92, .35); }
-    .alert .hi { font-size: var(--t-28); line-height: 1.3; color: var(--n-50); font-weight: 600; }
-    .alert .en { font-size: var(--t-20); color: var(--danger-text); }
-    .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
-    .err { font-size: var(--t-16); color: var(--warning-text); }
-    /* ending the trip is rare and silences warnings: small, last, away from Play again */
-    .card .btn.end { width: auto; min-height: 44px; font-size: var(--t-16); margin-top: var(--s-6); }
-    @starting-style { .alert { opacity: 0; scale: .97; } }
-    .alert { transition: opacity 250ms var(--ease-out), scale 250ms var(--ease-out); }
+    .driver-shell, .driver-footer { max-width: 37rem; }
+    .driver-main { display: grid; gap: var(--s-4); max-width: 37rem; margin-inline: auto; padding: var(--s-6) var(--gutter); }
+    .driver-card {
+      display: grid; gap: var(--s-4); padding: var(--s-6);
+      border-radius: var(--r-3); border: 1px solid var(--border); background: var(--n-900);
+    }
+    .driver-card h2 { font-size: var(--t-28); letter-spacing: -.025em; text-wrap: wrap; }
+    .driver-card .btn[data-primary] { min-height: 56px; font-size: var(--t-20); }
+    .driver-card .hint { font-size: var(--t-14); }
+    .driver-card .pill { justify-self: start; border-radius: var(--r-1); }
+    .driver-card .end { justify-self: start; margin-top: var(--s-2); }
+    .driver-card .feed-status { color: var(--n-400); font-size: var(--t-14); }
+    .driver-alert { background: var(--danger-subtle); border-color: var(--danger); }
+    .driver-alert .hi { font-size: var(--t-28); line-height: 1.45; color: var(--n-50); font-weight: 650; overflow-wrap: anywhere; }
+    .driver-alert .en { font-size: var(--t-20); color: var(--danger-text); }
+    .driver-alert .hint { color: var(--n-200); overflow-wrap: anywhere; }
+    .driver-card .err { color: var(--warning-text); }
+    .driver-footer { display: grid; justify-items: start; }
+    @starting-style { .driver-alert { opacity: .78; } }
+    .driver-alert { transition: opacity var(--transition-fast); }
   </style>
 </head>
 <body>
   <header class="top">
-    <div class="brand">
-      <h1>Kohra Chain-Stop</h1>
-      <p>Driver screen for bus 027 · traffic is simulated</p>
+    <div class="top-inner driver-shell">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div class="brand">
+        <h1>Kohra Chain-Stop</h1>
+        <p>Driver screen</p>
+      </div>
+      <span class="mode-label">Simulated traffic</span>
     </div>
-    <span class="clock num" id="clock"></span>
   </header>
 
-  <main class="drv">
-    <section class="card" id="idle">
-      <h2>Bus 027's warnings, out loud on this phone</h2>
-      <p>Tap once before driving. After that, a warning plays by itself when bus 027 is about a minute from stopped traffic.</p>
+  <main class="driver-main">
+    <p class="sr-only" id="driver-announcement" role="alert" aria-atomic="true"></p>
+    <section class="driver-card" id="idle" aria-labelledby="idle-title">
+      <h2 id="idle-title">Voice warnings for bus 027</h2>
+      <p>Start the trip before driving. Hindi warnings play when bus 027 approaches stopped traffic.</p>
       <button class="btn" data-primary id="start" type="button">Start trip</button>
-      <p class="hint">Keep this page open and the phone's sound on. The screen stays awake while the trip runs.</p>
+      <p class="hint">Keep this page open and your phone’s sound on.</p>
+      <p class="err" id="setup-error" role="status" hidden></p>
     </section>
 
-    <section class="card alert" id="alert" hidden aria-live="assertive" aria-atomic="true">
-      <p class="hi" lang="hi" id="alert-hi"></p>
+    <section class="driver-card driver-alert" id="alert" hidden aria-label="Bus 027 warning">
+      <h2 class="hi" lang="hi" id="alert-hi"></h2>
       <p class="en" id="alert-en"></p>
-      <p class="hint" id="alert-meta"></p>
-      <p class="err" id="play-err" hidden>The phone didn't play the warning. Tap Play again to hear it.</p>
-      <button class="btn" data-primary id="replay" type="button">Play again</button>
+      <p class="hint num" id="alert-meta"></p>
+      <p class="err" id="play-err" role="status" hidden>The audio didn’t play. Tap Play warning to hear it.</p>
+      <button class="btn" data-primary id="replay" type="button">Play warning</button>
     </section>
 
-    <section class="card" id="listen" hidden>
-      <div class="row"><span class="pill" data-tone="ok"><span class="pill-dot"></span>Trip running</span>
-        <span class="hint num" id="checked"></span></div>
-      <p id="status" tabindex="-1">No stopped traffic reported ahead of bus 027.</p>
+    <section class="driver-card" id="listen" hidden aria-labelledby="status">
+      <span class="pill" data-tone="ok"><span class="pill-dot" aria-hidden="true"></span>Trip running</span>
+      <h2 id="status" tabindex="-1">Checking for warnings…</h2>
+      <p class="feed-status num" id="checked"></p>
       <p class="err" id="err" hidden role="status"></p>
       <button class="btn end" id="stop" type="button">End trip</button>
     </section>
   </main>
-  <footer class="credits">Voice: Amazon Polly (Kajal) · Traffic is simulated · <a href="./" style="color: var(--accent-300)">Simulator and control centre</a></footer>
+  <footer class="credits driver-footer">
+    <a class="text-link" href="./">Back to simulator and control centre</a>
+    <span>Hindi voice by Amazon Polly (Kajal)</span>
+  </footer>
 
 <script type="module" src="driver.js"></script>
 </body>

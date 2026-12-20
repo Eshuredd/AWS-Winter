@@ -25,55 +25,72 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to dashboard</a>
   <header class="top">
-    <div class="brand">
-      <h1>Kohra Chain-Stop</h1>
-      <p>Fog-queue warnings on the Yamuna Expressway · traffic is simulated</p>
-    </div>
-    <time class="clock" id="clock">--:--:-- IST</time>
-    <div class="tabs" role="tablist" aria-label="Panels">
-      <button class="tab" role="tab" id="tab-sim" data-panel="sim" aria-controls="sim" aria-selected="true">Simulator</button>
-      <button class="tab" role="tab" id="tab-cc" data-panel="cc" aria-controls="cc" aria-selected="false" tabindex="-1">Control centre</button>
+    <div class="top-inner">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div class="brand">
+        <h1>Kohra Chain-Stop</h1>
+        <p>Yamuna Expressway</p>
+      </div>
+      <span class="mode-label">Simulated traffic</span>
+      <time class="clock" id="clock">--:--:-- IST</time>
+      <div class="tabs" role="tablist" aria-label="Panels">
+        <button class="tab" type="button" role="tab" id="tab-sim" data-panel="sim" aria-controls="sim" aria-selected="true">Simulator</button>
+        <button class="tab" type="button" role="tab" id="tab-cc" data-panel="cc" aria-controls="cc" aria-selected="false" tabindex="-1">Control centre</button>
+      </div>
     </div>
   </header>
 
   <p class="fatal" id="fatal" role="alert" hidden></p>
 
-  <main>
+  <main class="dashboard" id="main" tabindex="-1">
   <div class="panels" data-active="sim">
-    <section class="panel" id="sim" role="tabpanel" aria-labelledby="sim-title">
+    <section class="panel" id="sim" aria-labelledby="sim-title">
       <div class="panel-head">
-        <h2 id="sim-title">Simulator</h2>
-        <p>Every vehicle reports its position and speed to AWS every 4 s. This panel never decides who gets warned.</p>
+        <div>
+          <h2 id="sim-title">Simulator</h2>
+          <p>Vehicle positions are sent to AWS every 4 seconds while traffic runs.</p>
+        </div>
+        <a class="text-link" href="driver.html" target="_blank" rel="noopener">Bus 027 driver screen <span class="sr-only">(opens in a new tab)</span></a>
       </div>
 
-      <div class="map" id="sim-map" role="region" aria-label="Map of the simulated stretch showing every vehicle"></div>
-      <canvas class="lanes" id="sim-lanes" role="img" aria-label="Lane view: both carriageways by km, every vehicle as a mark"></canvas>
-      <p class="hint" id="stretch-why"></p>
-      <ul class="legend">
-        <li><span class="sw sw-car"></span>Vehicle</li>
-        <li><span class="sw sw-conn"></span>Connected: also sent to the tracker</li>
-        <li><span class="sw sw-bus"></span>Bus 027</li>
-        <li><span class="sw sw-stop"></span>Stopped: under 5 km/h</li>
-        <li id="legend-toll" hidden><span class="sw sw-toll"></span>Toll plaza</li>
-      </ul>
+      <div class="actions" role="group" aria-label="Simulator controls">
+        <button class="btn" id="run" type="button" data-primary>Start traffic</button>
+        <button class="btn" id="stop" type="button" disabled>Stop a vehicle at km 127</button>
+        <button class="btn" id="bus" type="button" disabled>Add bus 027 at km 131.5</button>
+      </div>
+      <div class="sim-feedback">
+        <p class="status feed-status" id="send-status" role="status">Traffic paused</p>
+        <p class="note" id="sim-note" aria-live="polite" hidden></p>
+      </div>
 
-      <dl class="stats">
-        <div><dt>Vehicles on stretch</dt><dd id="st-total">0</dd></div>
-        <div><dt>Connected</dt><dd id="st-conn">0</dd></div>
-        <div><dt>Stopped</dt><dd id="st-stop">0</dd></div>
+      <dl class="stats metric-strip">
+        <div><dt>Vehicles</dt><dd id="st-total">–</dd></div>
+        <div><dt>Connected</dt><dd id="st-conn">–</dd></div>
+        <div><dt>Stopped</dt><dd id="st-stop">–</dd></div>
         <div><dt>Bus 027</dt><dd id="st-bus">Not added</dd></div>
       </dl>
 
-      <div class="actions">
-        <button class="btn" id="run" type="button" data-primary>Start traffic</button>
-        <button class="btn" id="stop" type="button" disabled>Stop a vehicle at km 127</button>
-        <button class="btn" id="bus" type="button" disabled>Bus 027 enters at km 131.5</button>
+      <div class="road-view">
+        <div class="road-head">
+          <h3>Carriageways</h3>
+          <span class="num" id="stretch-range">km 124–140</span>
+        </div>
+        <canvas class="lanes" id="sim-lanes" role="img" aria-label="Lane view: both carriageways by km, every vehicle as a mark"></canvas>
+        <ul class="legend">
+          <li><span class="sw sw-car"></span>Vehicle</li>
+          <li><span class="sw sw-conn"></span>Connected</li>
+          <li><span class="sw sw-bus"></span>Bus 027</li>
+          <li><span class="sw sw-stop"></span>Stopped: under 5 km/h</li>
+          <li id="legend-toll" hidden><span class="sw sw-toll"></span>Toll plaza</li>
+        </ul>
       </div>
-      <p class="note" id="sim-note" aria-live="polite"></p>
-      <p class="hint"><a class="btn-link" href="driver.html" target="_blank" rel="noopener">Open bus 027's driver screen</a> on a phone or in a separate window. This tab stops sending to AWS while it is hidden.</p>
+      <div class="map" id="sim-map" role="region" aria-label="Map of the simulated stretch showing every vehicle"></div>
 
-      <div class="settings">
+      <details class="panel-details">
+        <summary>Traffic settings</summary>
+      <div class="settings" role="group" aria-label="Traffic settings">
         <div class="field">
           <label for="stretch">Stretch</label>
           <select class="input" id="stretch">
@@ -85,43 +102,54 @@
         <div class="field">
           <label for="flow">Flow per carriageway</label>
           <div class="with-unit">
-            <input class="input" id="flow" type="number" inputmode="numeric" min="300" max="2400" step="100" value="1200" aria-describedby="flow-error">
-            <span>vehicles/h</span>
+            <input class="input" id="flow" type="number" inputmode="numeric" min="300" max="2400" step="100" value="1200" aria-describedby="flow-unit flow-error">
+            <span id="flow-unit">vehicles/h</span>
           </div>
           <p class="error" id="flow-error" role="alert" hidden></p>
         </div>
       </div>
+      </details>
 
-      <p class="status" id="send-status" role="status">Paused. Nothing is sent while traffic is paused.</p>
-
+      <details class="panel-details">
+        <summary>About this stretch</summary>
+        <p class="hint" id="stretch-why"></p>
+      </details>
+      <div class="panel-foot">
+        <p class="hint">Open the driver screen on a phone or in a separate window. Sending pauses when the simulator tab is hidden.</p>
+      </div>
     </section>
 
-    <section class="panel" id="cc" role="tabpanel" aria-labelledby="cc-title">
+    <section class="panel" id="cc" aria-labelledby="cc-title">
       <div class="panel-head">
-        <h2 id="cc-title">Control centre</h2>
-        <p>Only what AWS decided: the incident, the queue, the warning zone and who was warned.</p>
+        <div>
+          <h2 id="cc-title">Control centre</h2>
+          <p>Incident and warning data from AWS.</p>
+        </div>
+        <a class="text-link" id="replay-link" href="#cc-replay-panel" hidden>View replay</a>
       </div>
-      <!-- order: status, then the lane view (zone vs queue tail), then the numbers, then the map; nothing above the lane view changes height -->
       <div class="cc-top" id="cc-top"></div>
-      <canvas class="lanes" id="cc-lanes" role="img" aria-label="Lane view of the incident, queue and warning zone by km"></canvas>
-      <ul class="legend">
-        <li><span class="sw sw-zone"></span>Warning zone</li>
-        <li id="lg-prev" hidden><span class="sw sw-prev"></span>Zone edge one step (10 s) earlier</li>
-        <li><span class="sw sw-queue"></span>Queue</li>
-        <li id="lg-conn"><span class="sw sw-conn"></span>Connected, as AWS last saw it</li>
-        <li id="lg-warned"><span class="sw sw-warned"></span>Warned</li>
-        <li id="lg-bus"><span class="sw sw-bus"></span>Bus 027</li>
-      </ul>
       <div class="cc-mid" id="cc-mid"></div>
+      <div class="road-view">
+        <div class="road-head"><h3>Queue and warning zone</h3></div>
+        <canvas class="lanes" id="cc-lanes" role="img" aria-label="Lane view of the incident, queue and warning zone by km"></canvas>
+        <ul class="legend">
+          <li><span class="sw sw-zone"></span>Warning zone</li>
+          <li id="lg-prev" hidden><span class="sw sw-prev"></span>Previous zone edge</li>
+          <li><span class="sw sw-queue"></span>Queue</li>
+          <li id="lg-conn" hidden><span class="sw sw-conn"></span>Connected</li>
+          <li id="lg-warned" hidden><span class="sw sw-warned"></span>Warned</li>
+          <li id="lg-bus" hidden><span class="sw sw-bus"></span>Bus 027</li>
+        </ul>
+      </div>
       <div class="map" id="cc-map" role="region" aria-label="Map of the incident, queue and warning zone"></div>
       <div class="cc-body" id="cc-body"></div>
     </section>
   </div>
 
   <!-- the replay runs full width below both panels; on narrow screens it belongs to the Control centre tab -->
-  <section class="panel" id="cc-replay-panel" aria-label="Fixed vs moving zone replay"></section>
+  <section class="panel" id="cc-replay-panel" tabindex="-1" aria-label="Fixed vs moving zone replay"></section>
   </main>
 
-  <footer class="credits">Map © AWS, HERE · Route © OpenStreetMap contributors, ODbL · Traffic is simulated · <a href="driver.html" style="color: var(--accent-300)">Bus 027 driver screen</a></footer>
+  <footer class="credits">Map © AWS, HERE · Route © OpenStreetMap contributors, ODbL</footer>
 </body>
 </html>

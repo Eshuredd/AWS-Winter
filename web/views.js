@@ -21,14 +21,29 @@ function bounds(road, stretch) {
 
 /** Map with the route and a vehicle layer. Shows a skeleton while loading and a message if tiles fail. */
 export function createMap(el, cfg, road, stretch, { onLoad } = {}) {
+  const unavailable = () => {
+    const msg = document.createElement("div");
+    msg.className = "map-msg";
+    msg.textContent = "The map is unavailable. Use the carriageway view above to follow traffic.";
+    el.classList.remove("is-loading");
+    el.replaceChildren();
+    el.append(msg);
+    return { map: null, setStretch() {}, setVehicles() {} };
+  };
+  if (!globalThis.maplibregl) return unavailable();
   const styleUrl = `https://maps.geo.${cfg.region}.amazonaws.com/v2/styles/Standard/descriptor`
     + `?key=${encodeURIComponent(cfg.mapsKey)}&color-scheme=Dark&political-view=IND`;
   el.classList.add("is-loading");
-  const map = new maplibregl.Map({
-    container: el, style: styleUrl, center: [77.7, 27.5], zoom: 11,
-    cooperativeGestures: true, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0,
-    attributionControl: { compact: true },
-  });
+  let map;
+  try {
+    map = new maplibregl.Map({
+      container: el, style: styleUrl, center: [77.7, 27.5], zoom: 11,
+      cooperativeGestures: true, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0,
+      attributionControl: { compact: true },
+    });
+  } catch {
+    return unavailable();
+  }
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
   map.touchZoomRotate.disableRotation();
   // Fit the stretch, but never below zoom 11: the dark style draws almost nothing out here below that.
@@ -61,6 +76,7 @@ export function createMap(el, cfg, road, stretch, { onLoad } = {}) {
 
   let current = stretch, vehicles = { type: "FeatureCollection", features: [] }, msg = null;
   const busMarker = new maplibregl.Marker({ element: Object.assign(document.createElement("div"), { className: "bus-marker", textContent: "Bus 027" }), anchor: "bottom", offset: [0, -6] });
+  busMarker.getElement().setAttribute("aria-hidden", "true");  // the bus status is also available in the panel
 
   map.on("style.load", () => {
     // fog: the base map's own layers sit back, so only Kohra's layers (added below, full strength) are bright.
@@ -99,7 +115,7 @@ export function createMap(el, cfg, road, stretch, { onLoad } = {}) {
     el.classList.remove("is-loading");
     msg = document.createElement("div");
     msg.className = "map-msg";
-    msg.innerHTML = `<p>The map didn't load${status ? ` (AWS returned ${status})` : ""}. The lane view below still shows every vehicle.</p>`;
+    msg.innerHTML = `<p>The map didn't load${status ? ` (AWS returned ${status})` : ""}. The carriageway view above is still available.</p>`;
     const retry = Object.assign(document.createElement("button"), { className: "btn", type: "button", textContent: "Load map again" });
     retry.onclick = () => { msg.remove(); msg = null; el.classList.add("is-loading"); map.setStyle(styleUrl, { diff: false }); };
     msg.append(retry);
@@ -223,21 +239,24 @@ export class LaneView {
       ctx.globalAlpha = 1;
     }
 
-    // km axis between the strips; label every 1, 2 or 5 km so labels stay >= 40 px apart
+    // Keep the endpoints visible and skip any intermediate label that collides with them.
     const { kmFrom, kmTo } = this.stretch, pxPerKm = (w - 16) / (kmTo - kmFrom);
-    const every = [1, 2, 5, 10].find((k) => k * pxPerKm >= 52) ?? 10;  // "km 124" needs ~44 px
-    let lastRight = -Infinity;  // skip a label that would touch the previous one (the wider "km 124" first)
-    for (let km = Math.ceil(kmFrom); km <= kmTo; km++) {
+    const every = [1, 2, 5, 10].find((k) => k * pxPerKm >= 48) ?? 10;
+    const first = Math.ceil(kmFrom), last = Math.floor(kmTo);
+    const rightLabel = this.x(last) - ctx.measureText(String(last)).width;
+    let lastRight = -Infinity;
+    for (let km = first; km <= last; km++) {
       const x = this.x(km);
+      const endpoint = km === first || km === last;
       ctx.fillStyle = col.tick;
-      ctx.fillRect(Math.round(x), 42, 1, km % every ? 3 : 5);
-      if (km % every === 0) {
+      ctx.fillRect(Math.round(x), 42, 1, endpoint || km % every === 0 ? 5 : 3);
+      if (endpoint || km % every === 0) {
         ctx.fillStyle = col.label;
-        ctx.textAlign = km === Math.ceil(kmFrom) ? "left" : km + every > kmTo ? "right" : "center";
-        const text = km === Math.ceil(kmFrom) ? `km ${km}` : String(km), tw = ctx.measureText(text).width;
+        ctx.textAlign = km === first ? "left" : km === last ? "right" : "center";
+        const text = km === first ? `km ${km}` : String(km), tw = ctx.measureText(text).width;
         const tx = ctx.textAlign === "left" ? Math.max(0, x - 1) : x;
         const left = ctx.textAlign === "left" ? tx : ctx.textAlign === "right" ? tx - tw : tx - tw / 2;
-        if (left < lastRight + 8) continue;
+        if (!endpoint && (left < lastRight + 8 || left + tw > rightLabel - 8)) continue;
         ctx.fillText(text, tx, 60);
         lastRight = left + tw;
       }
