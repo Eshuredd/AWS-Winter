@@ -8,6 +8,17 @@ Built solo for Bharat Builds Winter Hacks (WeMakeDevs × AWS), 17–20 Dec 2026.
 - Driver screen for bus 027: https://d2r5ub5ixuzpvg.cloudfront.net/driver.html
 - Video: (added at submission)
 
+## How to try it
+
+A few minutes, nothing to install or sign up for:
+
+1. **Open the live page:** https://d2r5ub5ixuzpvg.cloudfront.net. The right panel (control centre) shows the last incident AWS handled: the queue, the moving warning zone, who was warned and how many seconds before they reached the queue. Further down, the replay runs the same logged traffic under a fixed 1 km zone and under Kohra's moving zone.
+2. **Play with the simulator** (left panel): click **Start traffic (not sent)**, then **Stop a vehicle at km 127**, and watch the queue form behind it. Without the ingest key this runs only in your browser and nothing is sent to AWS, so the control centre keeps showing the recorded run.
+3. **Watch a live run end to end in the video** (link above): the stop, AWS opening the incident 4 s later, the zone moving back, and bus 027's Hindi voice note.
+4. **Hear the warning:** open https://d2r5ub5ixuzpvg.cloudfront.net/driver.html and tap **Start trip**. During a live run it speaks bus 027's warning by itself. With no run in progress it says "No stopped traffic reported ahead of bus 027."
+
+**Why live runs need a key.** The ingest API accepts positions from anyone holding the shared key. Without that check, anyone on the internet could post fake stops, open fake incidents and send voice notes to a real phone. So live runs are done by the owner and the page shows the latest one. To run everything yourself, deploy your own copy ([Run it yourself](#run-it-yourself)).
+
 ## The problem
 
 - India recorded 34,262 road accidents in foggy or misty weather in 2022 ([PIB, MoRTH, 11 Dec 2024](https://pib.gov.in/PressReleasePage.aspx?PRID=2083424)). As of Dec 2024, IMD had no plans for an advance fog warning system on roads (same reply).
