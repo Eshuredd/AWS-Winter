@@ -1,42 +1,117 @@
-/* Kohra design tokens. Dark only: a night-fog control room. One accent (blue). */
+/* Fogline palette shared by the simulator, control centre and driver. */
 :root {
   color-scheme: dark;
 
-  /* neutrals: one cool fog-blue hue (~215), lightness only */
-  --n-950: #0b0f14; --n-900: #111821; --n-850: #172030; --n-800: #1e2836;
-  --n-700: #2b3747; --n-500: #5b6b80; --n-400: #8696aa; --n-200: #c9d3df; --n-50: #eef2f6;
+  --page: #000;  /* the page behind the panels: pure black in dark mode */
+  --surface-canvas: #171b18;
+  --surface-panel: #252a26;
+  --surface-raised: #2e3530;
+  --surface-control: #363e37;
+  --surface-hover: #424c43;
+  --text: #f3f5ef;
+  --text-secondary: #a9b5aa;
+  --text-body: #d5ded3;
+  --rule: #3b453d;
+  --border: var(--rule);
+  --border-strong: #566458;
+  --border-control: #829084;
+  --focus: #d8ebd5;
+  --link: #d0e2cd;
+  --link-hover: #f3f5ef;
+  --action: #e1e8dd;
+  --action-hover: #f3f5ef;
+  --action-text: #232722;
 
-  /* the one accent: actions, focus, connected vehicles, bus 027 */
-  --accent-200: #c6e2ff; --accent-300: #9bc9fb; --accent-500: #2f74d0; --accent-600: #2560b0;
+  /* colours are a little desaturated: full-strength hues glare on a dark page. Each family keeps one hue. */
+  --danger: #ee7b72;
+  --danger-subtle: #4a2e2b;
+  --danger-text: #f6c6c0;
+  --warning: #e4c158;
+  --warning-ink: #382d0a;
+  --warning-edge: #e4c158;
+  --warning-subtle: #514626;
+  --warning-text: #e9cf81;
+  --warning-action: #292b23;
+  --warning-action-hover: #3e402f;
+  --warning-action-text: #fffef8;
+  --success: #89c9a5;
+  --success-subtle: #2b4033;
+  --success-text: #a6d9bc;
+  --tracking: #9bc6e9;
+  --bus: #205988;
+  --bus-text: #e9f3fb;
+  --route-ink: #a4b2a6;
+  --viz-moving: #91c5ae;
+  --viz-fixed: #c9b2df;
 
-  /* semantic, muted for dark */
-  --danger: #e5605c;  --danger-subtle: rgba(229, 96, 92, .16);  --danger-text: #f29a96;   /* incident, stopped */
-  --warning: #e3a541; --warning-subtle: rgba(227, 165, 65, .18); --warning-text: #f0c47e;  /* warning zone */
-  --success: #45b072; --success-subtle: rgba(69, 176, 114, .16); --success-text: #86d3a5;  /* delivered, closed */
-
-  /* replay chart: default categorical slots 1-2, validated on --n-850 and --n-900 (dataviz validate_palette.js) */
-  --viz-moving: #338ced; --viz-fixed: #e76624;
-
-  --border: rgba(255, 255, 255, .08);
-  --border-strong: rgba(210, 229, 255, .19);
-  --border-control: #6e8299;
+  /* Neutral aliases keep the existing component scale consistent across modes. */
+  --n-950: var(--surface-canvas); --n-900: var(--surface-panel); --n-850: var(--surface-raised);
+  --n-800: var(--surface-control); --n-700: var(--surface-hover); --n-500: var(--border-control);
+  --n-400: var(--text-secondary); --n-200: var(--text-body); --n-50: var(--text);
+  --accent-200: var(--link-hover); --accent-300: var(--link);
 
   /* type: 12 captions/axes · 14 data · 16 body/controls · 20 panel titles · 28 key numbers */
   --t-12: .75rem; --t-14: .875rem; --t-16: 1rem; --t-20: 1.25rem; --t-28: 1.75rem;
-  --lh-tight: 1.15; --lh-body: 1.5;
+  --lh-tight: 1.1; --lh-body: 1.5;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; /* incident IDs only */
 
   /* 4pt spacing */
+  --s-half: 2px;  /* optical nudges only: chip and label padding */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-6: 24px; --s-8: 32px; --s-12: 48px;
   --r-1: 4px; --r-2: 8px; --r-3: 12px;
+  --hit: 44px;  /* smallest tap target */
+  --pad-panel: clamp(12px, 1.45vw, 22px);  /* panels grow their padding with the screen */
+  --pad-card: clamp(16px, 3vw, 24px);      /* driver screen cards */
+  /* room the sticky header takes, so anchors and focus land below it: with the tabs (phones), and without */
+  --header-room: 124px; --header-room-wide: 90px;
 
-  /* dark mode lifts with lighter surfaces; this shadow is for floating things only */
-  --shadow-pop: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .35);
+  /* dark mode lifts with lighter surfaces; this shadow is for floating things only. Layered: a hairline, a contact
+     shadow and two soft ones read as depth where one big blur reads as a smudge. */
+  --shadow-pop: 0 0 0 1px rgba(0, 0, 0, .25), 0 1px 2px rgba(0, 0, 0, .3), 0 4px 8px rgba(0, 0, 0, .25), 0 12px 24px rgba(0, 0, 0, .25);
 
   --ease-out: cubic-bezier(.23, 1, .32, 1);
   --ease-in-out: cubic-bezier(.65, 0, .35, 1);
   --transition-fast: 160ms var(--ease-out);
   --content-max: 96rem;
   --gutter: clamp(12px, 2.3vw, 32px);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  /* surfaces and rules share one light-blue hue (212°) */
+
+  --page: #e6edf4;
+  --surface-canvas: #e6edf4;
+  --surface-panel: #f9fbfd;
+  --surface-raised: #e4eaf2;
+  --surface-control: #d8e0e9;
+  --surface-hover: #ccd5e1;
+  --text: #232722;
+  --text-secondary: #52584f;
+  --text-body: #3c453c;
+  --rule: #c4ced9;
+  --border-strong: #aeb9c7;
+  --border-control: #687568;
+  --focus: #385840;
+  --link: #364d3b;
+  --link-hover: #232722;
+  --action: #373f35;
+  --action-hover: #232722;
+  --action-text: #fffef8;
+
+  --danger: #a32e23;
+  --danger-subtle: #f7e0de;
+  --danger-text: #8b281f;
+  --warning-edge: #795d06;
+  --warning-subtle: #f8eab3;
+  --warning-text: #705405;
+  --success: #36694c;
+  --success-subtle: #dfece5;
+  --success-text: #265339;
+  --tracking: #23658f;
+  --route-ink: #667467;
+  --viz-moving: #28614e;
+  --viz-fixed: #695284;
+  --shadow-pop: 0 0 0 1px #2636271a, 0 1px 2px #26362720, 0 4px 8px #2636271a, 0 12px 24px #2636271f;
 }

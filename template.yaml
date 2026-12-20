@@ -159,9 +159,11 @@ Resources:
         Variables:
           INCIDENTS_TABLE: !Ref IncidentsTable
           WARNINGS_TABLE: !Ref WarningsTable
+          TICKS_TABLE: !Ref TicksTable
           DRIVER_VID: "027"
       Policies:
         - DynamoDBReadPolicy: {TableName: !Ref IncidentsTable}
+        - DynamoDBReadPolicy: {TableName: !Ref TicksTable}  # the lock and a visitor's linked chat
         - DynamoDBCrudPolicy: {TableName: !Ref WarningsTable}
         - SSMParameterReadPolicy: {ParameterName: kohra/telegram/*}
         - Statement:
@@ -178,6 +180,21 @@ Resources:
               resources: [!GetAtt Zones.Arn]
               detail:
                 EventType: [ENTER]
+
+  TelegramLinkFunction:  # Telegram's webhook: a visitor's Start tap links their chat to their run
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers/tglink.handler
+      Environment:
+        Variables:
+          TICKS_TABLE: !Ref TicksTable
+      Policies:
+        - DynamoDBWritePolicy: {TableName: !Ref TicksTable}
+        - SSMParameterReadPolicy: {ParameterName: kohra/telegram/*}
+      Events:
+        Post:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: /telegram, Method: POST}
 
   StateFunction:
     Type: AWS::Serverless::Function

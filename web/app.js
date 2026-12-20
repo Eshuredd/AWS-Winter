@@ -2,12 +2,14 @@ import { loadRoad } from "./road.js";
 import { Traffic, BUS_ID } from "./sim.js";
 import { createMap, LaneView } from "./views.js";
 import { startControlCentre } from "./control.js";
+import { idleGuard } from "./idle.js";
+import { telegramLink } from "./telegram.js";
 
 const STRETCHES = {
   crash: { kmFrom: 124, kmTo: 140, stopKm: 127, stopCw: "A2N", busKm: 131.5 },  // bus 4.5 km behind the crash: warned ~2-3 min after it enters
   toll: { kmFrom: 88, kmTo: 104, stopKm: 100, stopCw: "A2N", busKm: 104 },
 };
-const SESSION = crypto.randomUUID();  // this tab's id for the one-sender lock: only one visitor sends to AWS at a time
+const SESSION = crypto.randomUUID();  // this tab’s id for the one-sender lock: only one visitor sends to AWS at a time
 const SEND_EVERY_MS = 4000;
 // shortcut: ingest keeps detection state per send, so the whole stretch must fit in one call (it accepts 2,500)
 const MAX_PER_CALL = 2500;
@@ -15,6 +17,7 @@ const MAX_PER_CALL = 2500;
 const $ = (s) => document.querySelector(s);
 const fmtTime = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 const fmtInt = new Intl.NumberFormat("en-IN");
+const fmtKm = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const now = () => fmtTime.format(new Date());
 
 // ---- shell: clock and tabs (work even if the rest fails) -----------------------------------
@@ -43,6 +46,10 @@ setInterval(tick, 1000);
     for (const t of tabs) { t.setAttribute("aria-selected", t === tab); t.tabIndex = t === tab ? 0 : -1; }
     main.dataset.active = tab.dataset.panel;
     window.scrollTo(0, 0);
+    // the open tab lives in the URL, so a reload or a shared link opens the same one
+    const url = new URL(location.href);
+    if (tab.dataset.panel === "cc") url.searchParams.set("tab", "cc"); else url.searchParams.delete("tab");
+    history.replaceState(null, "", url);
   };
   tabs.forEach((t, i) => {
     t.addEventListener("click", () => select(t));
@@ -56,6 +63,7 @@ setInterval(tick, 1000);
   });
   syncPanels();
   wide.addEventListener("change", syncPanels);
+  if (new URLSearchParams(location.search).get("tab") === "cc") select($("#tab-cc"));
 }
 
 function fatal(text) {
@@ -67,7 +75,7 @@ function fatal(text) {
 
 let CONFIG, road;
 try { ({ CONFIG } = await import("./config.js")); } catch { fatal("This page is missing config.js. Run scripts/web_config.py to create it, then reload."); }
-try { road = await loadRoad("route.json"); } catch { fatal("The route data didn't load. Reload the page to try again."); }
+try { road = await loadRoad("route.json"); } catch { fatal("The route data didn’t load. Reload the page to try again."); }
 
 // ---- simulator ------------------------------------------------------------------------------
 let stretch = STRETCHES.crash;
@@ -75,32 +83,38 @@ let traffic = new Traffic(road, stretch);
 let running = false, stopped = null, inFlight = false;
 
 const lanes = new LaneView($("#sim-lanes"), road, stretch);
+telegramLink(CONFIG.bot, SESSION).then((url) => { if (url) { $("#tg-link").href = url; $("#tg-row").hidden = false; } });
 const simMap = createMap($("#sim-map"), CONFIG, road, stretch);
 const ccLanes = new LaneView($("#cc-lanes"), road, stretch);
 const ccMap = createMap($("#cc-map"), CONFIG, road, stretch);
 startControlCentre({
   top: $("#cc-top"), mid: $("#cc-mid"), body: $("#cc-body"),
   replay: $("#cc-replay-panel"), replayLink: $("#replay-link"),
-}, CONFIG, { road, map: ccMap, lanes: ccLanes });
+}, CONFIG, { road, map: ccMap, lanes: ccLanes, startTraffic: () => {
+  $("#tab-sim").click();  // on phones the simulator is the other tab
+  if (!running) runBtn.click();
+  runBtn.focus();
+} });
 
 const runBtn = $("#run"), stopBtn = $("#stop"), busBtn = $("#bus"), stretchSel = $("#stretch");
 
 // why the stretch starts where it does: most of it is the road leading up to the stop, in the direction of travel
 function renderStretchWhy() {
-  $("#stretch-range").textContent = `km ${stretch.kmFrom}–${stretch.kmTo}`;
-  $("#stretch-why").textContent = `Agra to Noida traffic drives from km ${stretch.kmTo} toward km ${stretch.kmFrom}. `
-    + `The vehicle stops at km ${stretch.stopKm}, so this view shows the ${stretch.kmTo - stretch.stopKm} km leading up to it and ${stretch.stopKm - stretch.kmFrom} km past it.`;
+  $("#stretch-range").textContent = `km\u00a0${stretch.kmFrom}–${stretch.kmTo}`;
+  $("#stretch-why").textContent = `Agra to Noida traffic drives from km\u00a0${stretch.kmTo} toward km\u00a0${stretch.kmFrom}. `
+    + `The vehicle stops at km\u00a0${stretch.stopKm}, so this view shows the ${stretch.kmTo - stretch.stopKm} km leading up to it and ${stretch.stopKm - stretch.kmFrom} km past it.`;
 }
 
 function renderControls() {
   runBtn.textContent = running ? "Pause traffic" : "Start traffic";
   runBtn.toggleAttribute("data-primary", !running);
-  stopBtn.textContent = stopped ? "Restart stopped vehicle" : `Stop a vehicle at km ${stretch.stopKm}`;
+  stopBtn.textContent = stopped ? "Clear the crash" : `Simulate a crash at km\u00a0${stretch.stopKm}`;
   stopBtn.toggleAttribute("data-primary", running && !stopped);
   stopBtn.disabled = !running;
   const bus = traffic.hasBus();
-  busBtn.textContent = bus ? "Bus 027 on route" : `Add bus 027 at km ${stretch.busKm}`;
-  busBtn.disabled = !running || bus;
+  // the bus goes in after the crash: added first, it could pass km 127 before there is anything to warn it about
+  busBtn.textContent = bus ? "Bus 027 on route" : stopped ? `Add bus 027 at km\u00a0${stretch.busKm}` : "Add bus 027 after the crash";
+  busBtn.disabled = !running || bus || !stopped;
   stretchSel.disabled = running;
   $("#stretch-hint").hidden = !running;
   $("#legend-toll").hidden = !lanes.tolls.length;
@@ -112,7 +126,7 @@ function renderStats() {
   $("#st-total").textContent = fmtInt.format(snap.length);
   $("#st-conn").textContent = fmtInt.format(snap.filter((v) => v.connected).length);
   $("#st-stop").textContent = fmtInt.format(snap.filter((v) => v.kmh < 5).length);
-  $("#st-bus").innerHTML = bus ? `km ${bus.km.toFixed(1)} <small>${Math.round(bus.kmh)} km/h</small>` : "Not added";
+  $("#st-bus").innerHTML = bus ? `km\u00a0${fmtKm.format(bus.km)} <small>${Math.round(bus.kmh)} km/h</small>` : "Not added";
 }
 
 const note = (text) => {
@@ -136,19 +150,19 @@ runBtn.addEventListener("click", () => {
 stopBtn.addEventListener("click", () => {
   if (stopped) {
     traffic.restart(stopped.id);
-    note(`Vehicle ${stopped.id} is moving again. Only its position and speed go to AWS.`);
+    note(`Crash cleared: vehicle ${stopped.id} is moving again. AWS closes the incident after traffic flows for about 7 minutes.`);
     stopped = null;
   } else {
     stopped = traffic.stopAt(stretch.stopCw, stretch.stopKm);
     note(stopped
-      ? `Vehicle ${stopped.id} stopped at km ${stopped.km.toFixed(1)}, Agra→Noida. AWS is not told: it only sees this vehicle's speed drop to 0.`
-      : `No vehicle near km ${stretch.stopKm} to stop yet. Let traffic run a little longer.`);
+      ? `Crash simulated: vehicle ${stopped.id} stopped dead at km\u00a0${fmtKm.format(stopped.km)}, Agra→Noida. AWS isn’t told about the crash: it only sees this vehicle’s speed drop to 0.`
+      : `No vehicle near km\u00a0${stretch.stopKm} to crash yet. Let traffic run a little longer.`);
   }
   renderControls();
 });
 
 busBtn.addEventListener("click", () => {
-  if (traffic.addBus(stretch.busKm)) note(`Bus 027 entered Agra→Noida at km ${stretch.busKm}. Its warnings go to the linked Telegram chat.`);
+  if (traffic.addBus(stretch.busKm)) note(`Bus 027 entered Agra→Noida at km\u00a0${stretch.busKm}. When AWS warns it, the Hindi voice warning plays on the bus driver’s screen.`);
   renderControls();
 });
 
@@ -162,7 +176,7 @@ stretchSel.addEventListener("change", () => {
   lanes.draw(traffic.snapshot());
   simMap.setVehicles(traffic.snapshot(true));
   renderStats();
-  note(`New traffic on km ${stretch.kmFrom}–${stretch.kmTo}.`);
+  note(`New traffic on km\u00a0${stretch.kmFrom}–${stretch.kmTo}.`);
   renderStretchWhy();
   renderControls();
 });
@@ -210,12 +224,19 @@ async function send() {
     status(`Sent ${fmtInt.format(stored)} positions (${tracked} connected) at ${now()} · reply in ${ms} ms`
       + (trackerErrors ? ` · ${trackerErrors} tracker errors` : ""), trackerErrors ? "warn" : "ok");
   } catch {
-    status(`Couldn't reach AWS at ${now()}. Traffic keeps running; the next send is in 4 s.`, "error");
+    status(`Couldn’t reach AWS at ${now()}. Traffic keeps running; the next send is in 4 s.`, "error");
   } finally {
     inFlight = false;
   }
 }
 setInterval(send, SEND_EVERY_MS);
+idleGuard($("#idle-toast"), {
+  active: () => running,
+  pause: () => {
+    runBtn.click();
+    status("Paused after 90 s with no activity, so someone else can run the demo. Start traffic to continue.", "warn");
+  },
+});
 
 // ---- frame loop -----------------------------------------------------------------------------
 let last = performance.now(), lastSlow = 0, hadBus = false;

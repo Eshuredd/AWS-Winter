@@ -39,7 +39,7 @@ The 4-day build is a working warning system fed by a highway simulator, with you
 3. **Incident detection on the first stop**: a single vehicle dropping from highway speed to a halt opens a suspected incident; a second stop or 60 s without movement confirms it.
 4. **Queue tracking and a moving warning zone** that stays ahead of the queue tail.
 5. **Carriageway and direction**: each vehicle is placed on the nearer one-way carriageway; only vehicles heading toward the queue are warned.
-6. **Warnings**: a Telegram voice note in Hindi (Polly) plus a text line, once per vehicle per incident, for vehicles about to reach the queue.
+6. **Warnings**: a Telegram voice note in Hindi (Polly) plus a text line, once per vehicle per incident, for vehicles about to reach the queue. *(Changed on purpose on 20 Dec: a visitor can link their own Telegram chat from the page with a Start link, so judges receive bus 027's warning themselves; unlinked runs still go to the owner's chat.)*
 7. **One page with two panels**: the simulator, and a control centre showing the incident, queue, zone and warned vehicles.
 8. **Fixed vs moving comparison**: a replay Lambda runs both zone rules over the same logged run and reports the seconds of warning each vehicle got.
 9. **Incident close**: automatic once traffic flows past the incident point again, with a hard stop after 2 hours.

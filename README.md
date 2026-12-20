@@ -13,7 +13,7 @@ Built solo for Bharat Builds Winter Hacks (WeMakeDevs × AWS), 17–20 Dec 2026.
 A few minutes, nothing to install or sign up for. All traffic is simulated.
 
 1. **Open the live page:** https://d2r5ub5ixuzpvg.cloudfront.net. The right panel (control centre) shows what AWS decided: the incident, the queue, the moving warning zone, who was warned and how many seconds before they reached the queue. With no run in progress it shows the last recorded one, and further down the replay: the same logged traffic under a fixed 1 km zone and under Kohra's moving zone.
-2. **Run it live** (left panel): click **Start traffic**. Every 4 s the page sends every vehicle's position to AWS, as trackers would. Click **Stop a vehicle at km 127**: within a few seconds the control centre shows AWS opening the incident on its own, then the queue growing and the warning zone moving back. Click **Bus 027 enters at km 131.5**: about 2–3 minutes later, when it is a minute from the queue, AWS warns it with a Hindi voice note.
+2. **Run it live** (left panel): click **Start traffic**. Every 4 s the page sends every vehicle's position to AWS, as trackers would. Click **Simulate a crash at km 127** (one vehicle stops dead; AWS is not told, it only sees the speed drop): within a few seconds the control centre shows AWS opening the incident on its own, then the queue growing and the warning zone moving back. Click **Add bus 027 at km 131.5**: about 2–3 minutes later, when it is a minute from the queue, AWS warns it with a Hindi voice note.
 3. **Hear the warning:** open https://d2r5ub5ixuzpvg.cloudfront.net/driver.html and tap **Start trip**. It speaks bus 027's warning by itself during a live run.
 4. **Or watch a full run in the video** (link above).
 
@@ -46,6 +46,7 @@ A few minutes, nothing to install or sign up for. All traffic is simulated.
    - Confirm (a second stop within 300 m, or 60 s still); clear (traffic passing above 30 km/h for 2 min); close 5 min later. Hard cap 2 h.
 4. **Geofence ENTER** events go through EventBridge, with a rule filtered to ENTER only, to the **warn Lambda**. The time-to-queue check calls the same Lambda. It skips the other carriageway and vehicles already queued, and it allows one warning per vehicle per incident with a DynamoDB conditional write.
 5. Bus 027's warning goes to Telegram as a **Hindi voice note**: Polly, voice Kajal, neural, hi-IN, OGG/Opus, sent with `sendVoice`. Distances are rounded to whole km (under 500 m it says "just ahead"), so each clip is synthesised once and then reused by its Telegram file ID. The driver screen (`driver.html`) plays the same warning out loud without a tap, after one "Start trip" tap.
+   **Get it on your own Telegram:** both pages show "Get bus 027's warning on your Telegram". It opens the bot with `/start <tag>`, where the tag is a SHA-256 hash of the page's session (the session itself never leaves the page). Telegram's webhook (`POST /telegram`, checked with a secret header) stores your chat against that tag for 24 hours, and the warn Lambda sends bus 027's voice note to the chat linked to the run that is sending. Unlinked runs go to the owner's chat.
 6. When the incident closes, the **replay Lambda** runs a fixed 1 km zone and the moving zone over the same logged positions. It reports the seconds of warning each arriving vehicle would have got from each.
 
 ```mermaid
@@ -128,10 +129,11 @@ Needs an AWS account, AWS SAM CLI, Python 3.12, Node 20+ and a Telegram bot.
 aws ssm put-parameter --name /kohra/telegram/bot_token --type SecureString --value "<token from BotFather>"
 python scripts/voice_test.py        # send /start to your bot first; stores your chat ID and sends a test voice note
 sam build && sam deploy             # stack "kohra" in ap-south-1
+python scripts/set_webhook.py       # lets visitors link their own Telegram chat from the page
 scripts/deploy_web.sh               # writes web/config.js, uploads the page, prints its URL
 ```
 
-Open the page, start traffic, stop a vehicle at km 127, and add bus 027. Or run it headless:
+Open the page, start traffic, simulate a crash at km 127, and add bus 027. Or run it headless:
 
 ```bash
 node scripts/run_sim.mjs --minutes 18 --stop 15 --bus 25 --buskm 131.5 --restart 540
@@ -143,7 +145,7 @@ node scripts/run_sim.mjs --minutes 18 --stop 15 --bus 25 --buskm 131.5 --restart
 docs/SPEC.md          scope, rules and plan (source of truth)
 template.yaml         every AWS resource
 src/rules/            pure rules: road placement, detection, queue/zone, warnings, replay (no AWS)
-src/handlers/         thin Lambdas: ingest, zone, warn, state, replay, telegram
+src/handlers/         thin Lambdas: ingest, zone, warn, state, replay, tglink (Telegram webhook), telegram
 src/route.json        both carriageways and toll zones, derived from OpenStreetMap
 tests/                pytest for src/rules
 web/                  the page: simulator (sim.js), control centre (control.js), map and lane views (views.js);

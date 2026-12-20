@@ -2,6 +2,9 @@
 import { sRange } from "./road.js";
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+// a rem type token in px, for canvas text
+const remPx = (name) => parseFloat(css(name)) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+const mapScheme = () => document.documentElement.dataset.theme === "light" ? "Light" : "Dark";
 
 function stretchFeatures(road, stretch, padKm = 1) {
   return {
@@ -20,24 +23,27 @@ function bounds(road, stretch) {
 }
 
 /** Map with the route and a vehicle layer. Shows a skeleton while loading and a message if tiles fail. */
-export function createMap(el, cfg, road, stretch, { onLoad } = {}) {
+export function createMap(el, cfg, road, stretch, {
+  onLoad, fallbackHint = "Use the carriageway view above to follow traffic.",
+} = {}) {
   const unavailable = () => {
     const msg = document.createElement("div");
     msg.className = "map-msg";
-    msg.textContent = "The map is unavailable. Use the carriageway view above to follow traffic.";
+    msg.textContent = `The map is unavailable. ${fallbackHint}`;
     el.classList.remove("is-loading");
     el.replaceChildren();
     el.append(msg);
     return { map: null, setStretch() {}, setVehicles() {} };
   };
   if (!globalThis.maplibregl) return unavailable();
-  const styleUrl = `https://maps.geo.${cfg.region}.amazonaws.com/v2/styles/Standard/descriptor`
-    + `?key=${encodeURIComponent(cfg.mapsKey)}&color-scheme=Dark&political-view=IND`;
+  let colorScheme = mapScheme();
+  const styleUrl = () => `https://maps.geo.${cfg.region}.amazonaws.com/v2/styles/Standard/descriptor`
+    + `?key=${encodeURIComponent(cfg.mapsKey)}&color-scheme=${colorScheme}&political-view=IND`;
   el.classList.add("is-loading");
   let map;
   try {
     map = new maplibregl.Map({
-      container: el, style: styleUrl, center: [77.7, 27.5], zoom: 11,
+      container: el, style: styleUrl(), center: [77.7, 27.5], zoom: 11,
       cooperativeGestures: true, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0,
       attributionControl: { compact: true },
     });
@@ -75,11 +81,21 @@ export function createMap(el, cfg, road, stretch, { onLoad } = {}) {
   });
 
   let current = stretch, vehicles = { type: "FeatureCollection", features: [] }, msg = null;
+  const reloadStyle = () => {
+    msg?.remove();
+    msg = null;
+    el.classList.add("is-loading");
+    map.setStyle(styleUrl(), { diff: false });
+  };
+  document.addEventListener("kohra-theme-change", () => {
+    colorScheme = mapScheme();
+    reloadStyle();
+  });
   const busMarker = new maplibregl.Marker({ element: Object.assign(document.createElement("div"), { className: "bus-marker", textContent: "Bus 027" }), anchor: "bottom", offset: [0, -6] });
   busMarker.getElement().setAttribute("aria-hidden", "true");  // the bus status is also available in the panel
 
   map.on("style.load", () => {
-    // fog: the base map's own layers sit back, so only Kohra's layers (added below, full strength) are bright.
+    // fog: the base map’s own layers sit back, so only Kohra’s layers (added below, full strength) are bright.
     // shortcut: layers whose opacity is an expression keep it unchanged; fine for the Standard dark style
     const FOG = { line: ["line-opacity", 0.5], fill: ["fill-opacity", 0.6], symbol: ["text-opacity", 0.6], raster: ["raster-opacity", 0.6] };
     for (const l of map.getStyle().layers) {
@@ -88,7 +104,7 @@ export function createMap(el, cfg, road, stretch, { onLoad } = {}) {
       if (prop && (v === undefined || typeof v === "number")) map.setPaintProperty(l.id, prop, (v ?? 1) * f);
     }
     map.addSource("route", { type: "geojson", data: stretchFeatures(road, current), attribution: "Route © OpenStreetMap contributors, ODbL" });
-    map.addLayer({ id: "route", type: "line", source: "route", paint: { "line-color": css("--n-400"), "line-width": 2, "line-opacity": 0.45 } });
+    map.addLayer({ id: "route", type: "line", source: "route", paint: { "line-color": css("--route-ink"), "line-width": 2, "line-opacity": 0.85 } });
     map.addSource("vehicles", { type: "geojson", data: vehicles });
     map.addLayer({
       id: "vehicles", type: "circle", source: "vehicles",
@@ -98,7 +114,7 @@ export function createMap(el, cfg, road, stretch, { onLoad } = {}) {
           9, ["match", ["get", "kind"], "warned", 4, "connected", 2.5, "stopped", 2.5, 1.5],
           15, ["match", ["get", "kind"], "warned", 10, "connected", 7, "stopped", 7, 5]],
         "circle-color": ["match", ["get", "kind"],
-          "connected", css("--accent-300"), "stopped", css("--n-950"), "warned", css("--success"), css("--n-400")],
+          "connected", css("--tracking"), "stopped", css("--surface-canvas"), "warned", css("--success"), css("--text-secondary")],
         "circle-stroke-width": ["match", ["get", "kind"], "warned", 2, "stopped", 2, 0],
         "circle-stroke-color": ["match", ["get", "kind"], "warned", css("--n-50"), css("--danger")],
       },
@@ -110,15 +126,16 @@ export function createMap(el, cfg, road, stretch, { onLoad } = {}) {
 
   map.on("error", (e) => {
     const status = e.error?.status;
-    // a single tile or glyph failing on a working map is not "the map didn't load"
+    // a single tile or glyph failing on a working map is not "the map didn’t load"
     if (msg || (map.getSource("route") && status !== 401 && status !== 403)) return;
     el.classList.remove("is-loading");
     msg = document.createElement("div");
     msg.className = "map-msg";
-    msg.innerHTML = `<p>The map didn't load${status ? ` (AWS returned ${status})` : ""}. The carriageway view above is still available.</p>`;
+    const description = document.createElement("p");
+    description.textContent = `The map didn’t load${status ? ` (AWS returned ${status})` : ""}. ${fallbackHint}`;
     const retry = Object.assign(document.createElement("button"), { className: "btn", type: "button", textContent: "Load map again" });
-    retry.onclick = () => { msg.remove(); msg = null; el.classList.add("is-loading"); map.setStyle(styleUrl, { diff: false }); };
-    msg.append(retry);
+    retry.onclick = reloadStyle;
+    msg.append(description, retry);
     el.append(msg);
   });
 
@@ -151,16 +168,25 @@ export class LaneView {
     this.c = canvas;
     this.ctx = canvas.getContext("2d");
     this.road = road;
-    this.col = {
-      // ordinary vehicles muted but still 3:1 on the strip; connected ones stand out by colour and height
-      car: css("--n-400"), conn: css("--accent-300"), bus: css("--accent-500"), stop: css("--danger"), warned: css("--success"),
-      zone: css("--warning-subtle"), zoneEdge: css("--warning"), queue: css("--danger-subtle"),
-      strip: css("--n-800"), toll: css("--n-700"), tick: css("--n-500"), label: css("--n-400"), bg: css("--n-900"), text: "#fff",
-    };
+    this.applyTheme();
     this.font = css("--font");
+    this.text = remPx("--t-12");
     this.setStretch(stretch);
     new ResizeObserver(() => this.resize()).observe(canvas);
+    document.addEventListener("kohra-theme-change", () => {
+      this.applyTheme();
+      this.draw(...(this.lastArgs ?? []));
+    });
     this.resize();
+  }
+
+  applyTheme() {
+    this.col = {
+      car: css("--text-secondary"), conn: css("--tracking"), bus: css("--bus"), stop: css("--danger"), warned: css("--success"),
+      zone: css("--warning-subtle"), zoneEdge: css("--warning-edge"), queue: css("--danger-subtle"),
+      strip: css("--surface-control"), toll: css("--route-ink"), tick: css("--border-control"),
+      label: css("--text-secondary"), bg: css("--surface-panel"), text: css("--bus-text"),
+    };
   }
 
   setStretch(s) {
@@ -190,7 +216,7 @@ export class LaneView {
     if (!w) return;
     const rows = { N2A: 28, A2N: 88 };  // strip centres; room above A2N for the bus label
     ctx.clearRect(0, 0, w, this.h);
-    ctx.font = `13px ${this.font}`;
+    ctx.font = `${this.text}px ${this.font}`;
     ctx.textBaseline = "alphabetic";
 
     ctx.fillStyle = col.label;
@@ -219,7 +245,7 @@ export class LaneView {
         const [x0, x1] = band(overlay.zoneKm, col.zone);
         ctx.fillStyle = col.zoneEdge; ctx.fillRect(x0, y, 2, 24); ctx.fillRect(x1 - 2, y, 2, 24);
       }
-      if (overlay.prevZoneKm0 != null) {  // where the zone's far edge was one step (10 s) earlier: shows it moving back, without a tween
+      if (overlay.prevZoneKm0 != null) {  // where the zone’s far edge was one step (10 s) earlier: shows it moving back, without a tween
         const px = Math.round(this.x(overlay.prevZoneKm0)) + 0.5;
         ctx.save(); ctx.strokeStyle = col.zoneEdge; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
         ctx.beginPath(); ctx.moveTo(px, y - 4); ctx.lineTo(px, y + 28); ctx.stroke(); ctx.restore();
@@ -265,7 +291,7 @@ export class LaneView {
     // vehicles: ordinary first, then connected, stopped and the bus on top
     const layers = [[], [], [], [], []];
     for (const v of vehicles) layers[v.bus ? 4 : v.warned ? 3 : v.kmh < 5 ? 2 : v.connected ? 1 : 0].push(v);
-    const style = [[col.car, 10, 2], [col.conn, 16, 2], [col.stop, 12, 3], [col.warned, 18, 5], [col.bus, 20, 4]];
+    const style = [[col.car, 10, 2], [col.conn, 16, 2], [col.stop, 12, 3], [col.warned, 18, 5], [col.conn, 20, 4]];
     layers.forEach((list, i) => {
       const [color, hgt, wid] = style[i];
       for (const v of list) {
@@ -276,7 +302,7 @@ export class LaneView {
     });
     for (const v of layers[4]) {  // label bus 027 just above its strip
       const x = Math.min(Math.max(this.x(v.km), 24), w - 24), y = rows[v.cw] - 12;
-      ctx.font = `600 12px ${this.font}`;
+      ctx.font = `600 ${this.text}px ${this.font}`;
       ctx.textAlign = "center";
       ctx.fillStyle = col.bus;
       ctx.beginPath(); ctx.roundRect(x - 18, y - 14, 36, 15, 3); ctx.fill();
