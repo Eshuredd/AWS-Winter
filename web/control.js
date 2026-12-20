@@ -13,10 +13,10 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const CW = { A2N: "Agra→Noida", N2A: "Noida→Agra" };
 const BUS = "027";
 const STATUS = {
-  suspected: ["Suspected", "warn", "One vehicle stopped from highway speed. Warnings already go out; a second stop within 300 m, or 60 s without movement, confirms it."],
-  confirmed: ["Confirmed", "danger", "Traffic is stopped here. The warning zone is recomputed every 10 s and moves back as the queue grows."],
-  clearing: ["Clearing", "ok", "Vehicles have passed the incident point above 30 km/h for 2 minutes. It closes after 5 more minutes of flow."],
-  closed: ["Closed", "muted", ""],
+  suspected: ["Suspected", "warn", "One vehicle stopped from highway speed. Warnings already go out; a second stop within 300 m, or 60 s without movement, confirms it.", "Suspected crash"],
+  confirmed: ["Confirmed", "danger", "Traffic is stopped here. The warning zone is recomputed every 10 s and moves back as the queue grows.", "Crash confirmed"],
+  clearing: ["Clearing", "ok", "Vehicles have passed the incident point above 30 km/h for 2 minutes. It closes after 5 more minutes of flow.", "Traffic clearing"],
+  closed: ["Closed", "muted", "", "Incident closed"],
 };
 const TRIGGER = { geofence: "Geofence ENTER", "time-to-queue": "Time to queue" };
 
@@ -120,10 +120,10 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
   }
 
   function headHtml(inc) {
-    const [label, tone] = STATUS[inc.status] ?? [inc.status, "muted"];
+    const [label, tone, , badge = label] = STATUS[inc.status] ?? [inc.status, "muted"];
     return `<article class="inc" data-tone="${tone}">
       <div class="inc-head">
-        <span class="pill" data-tone="${tone}"><span class="pill-dot" aria-hidden="true"></span>${esc(label)}</span>
+        <span class="pill" data-tone="${tone}">${inc.status === "closed" ? "" : `<span class="pill-dot" aria-hidden="true"></span>`}${esc(badge)}</span>
         <span class="id">${esc(inc.id)}</span>
       </div>
       <p class="inc-where">${CW[inc.cw]} · first stop at km ${fmtKm.format(inc.km)} · opened ${at(inc.opened_t)} IST</p>
@@ -137,7 +137,7 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
     const n = inc?.warnings.length;
     const bus = inc?.warnings.find((w) => w.vid === BUS);
     const toVoice = bus?.sent_t ? `${fmt1.format((bus.sent_t - inc.first_report_t) / 1000)} <small>s</small>` : bus ? "<small>sending</small>" : "–";
-    const lead = bus ? (bus.lead_s != null ? `${fmt1.format(bus.lead_s)} <small>s</small>` : "<small>on the way</small>") : "–";
+    const lead = bus ? (bus.lead_s != null ? `${fmt1.format(bus.lead_s)} <small>s</small>` : open ? "<small>on the way</small>" : "<small>run ended first</small>") : "–";
     return `<dl class="stats stats-key">
         <div><dt>Queue</dt><dd>${inc?.queue_m != null ? `${fmtInt.format(inc.queue_m)} <small>m</small>` : "–"}</dd></div>
         <div><dt>Queue tail</dt><dd>${inc?.tail_km != null ? `km ${fmtKm.format(inc.tail_km)}` : "–"}</dd></div>
@@ -163,15 +163,15 @@ export function startControlCentre({ top, mid, body, replay }, cfg, { road, map,
       inc.confirmed_t && `Confirmed at ${at(inc.confirmed_t)}.`,
       inc.approach_kmh != null && `Zone length = (approach speed ${fmt1.format(inc.approach_kmh)} km/h + queue growth ${fmt1.format(inc.growth_mps)} m/s) × 60 s + 50 m, kept within 1–8 km. Geofence moved ${inc.geofence_updates ?? 0} ${inc.geofence_updates === 1 ? "time" : "times"}.`,
     ].filter(Boolean);
-    const list = (fs) => `<ul class="facts">${fs.map((f) => `<li>${f}</li>`).join("")}</ul>`;
+    const para = (fs) => `<p class="facts">${fs.join(" ")}</p>`;
     const k = bus && (bus.clip_km ?? (bus.distance_m < 500 ? 0 : Math.min(8, Math.round(bus.distance_m / 1000))));
     const said = bus && clips?.[k] ? `<figure class="voice"><blockquote lang="hi">${esc(clips[k].hi)}</blockquote>
       <figcaption>What bus 027 heard (Amazon Polly, Kajal): “${esc(clips[k].en)}”</figcaption></figure>` : "";
     return `<section class="sect">
       ${about ? `<p class="hint">${about}</p>` : ""}
-      ${list(key)}
+      ${para(key)}
       ${said}
-      ${more.length ? `<details><summary>Confirmation and zone size</summary>${list(more)}</details>` : ""}
+      ${more.length ? `<details><summary>Confirmation and zone size</summary>${para(more)}</details>` : ""}
       ${others.length ? `<p class="hint">Also shown: ${others.map((o) => `<span class="id">${esc(o.id)}</span> (${esc(o.status)})`).join(", ")}.</p>` : ""}
     </section>`;
   }

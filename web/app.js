@@ -63,6 +63,12 @@ startControlCentre({ top: $("#cc-top"), mid: $("#cc-mid"), body: $("#cc-body"), 
 
 const runBtn = $("#run"), stopBtn = $("#stop"), busBtn = $("#bus"), stretchSel = $("#stretch");
 
+// why the stretch starts where it does: most of it is the road leading up to the stop, in the direction of travel
+function renderStretchWhy() {
+  $("#stretch-why").textContent = `Agra→Noida traffic drives from km ${stretch.kmTo} toward km ${stretch.kmFrom}. `
+    + `The vehicle stops at km ${stretch.stopKm}, so this view shows the ${stretch.kmTo - stretch.stopKm} km leading up to it and ${stretch.stopKm - stretch.kmFrom} km past it.`;
+}
+
 function renderControls() {
   runBtn.textContent = running ? "Pause traffic" : "Start traffic";
   runBtn.toggleAttribute("data-primary", !running);
@@ -83,7 +89,7 @@ function renderStats() {
   $("#st-total").textContent = fmtInt.format(snap.length);
   $("#st-conn").textContent = fmtInt.format(snap.filter((v) => v.connected).length);
   $("#st-stop").textContent = fmtInt.format(snap.filter((v) => v.kmh < 5).length);
-  $("#st-bus").innerHTML = bus ? `km ${bus.km.toFixed(1)} <small>${Math.round(bus.kmh)} km/h</small>` : "Not on stretch";
+  $("#st-bus").innerHTML = bus ? `km ${bus.km.toFixed(1)} <small>${Math.round(bus.kmh)} km/h</small>` : "Not added";
 }
 
 const note = (text) => { $("#sim-note").textContent = text; };
@@ -123,6 +129,7 @@ stretchSel.addEventListener("change", () => {
   simMap.setStretch(stretch);
   ccMap.setStretch(stretch);
   note(`New traffic on km ${stretch.kmFrom}–${stretch.kmTo}.`);
+  renderStretchWhy();
   renderControls();
 });
 
@@ -194,6 +201,7 @@ function frame(t) {
 }
 
 renderControls();
+renderStretchWhy();
 renderStats();
 requestAnimationFrame(frame);
 window.kohra = { get traffic() { return traffic; }, simMap, ccMap, BUS_ID };  // for console checks while testing

@@ -226,6 +226,7 @@ export class LaneView {
     // km axis between the strips; label every 1, 2 or 5 km so labels stay >= 40 px apart
     const { kmFrom, kmTo } = this.stretch, pxPerKm = (w - 16) / (kmTo - kmFrom);
     const every = [1, 2, 5, 10].find((k) => k * pxPerKm >= 52) ?? 10;  // "km 124" needs ~44 px
+    let lastRight = -Infinity;  // skip a label that would touch the previous one (the wider "km 124" first)
     for (let km = Math.ceil(kmFrom); km <= kmTo; km++) {
       const x = this.x(km);
       ctx.fillStyle = col.tick;
@@ -233,7 +234,12 @@ export class LaneView {
       if (km % every === 0) {
         ctx.fillStyle = col.label;
         ctx.textAlign = km === Math.ceil(kmFrom) ? "left" : km + every > kmTo ? "right" : "center";
-        ctx.fillText(km === Math.ceil(kmFrom) ? `km ${km}` : String(km), ctx.textAlign === "left" ? Math.max(0, x - 1) : x, 60);
+        const text = km === Math.ceil(kmFrom) ? `km ${km}` : String(km), tw = ctx.measureText(text).width;
+        const tx = ctx.textAlign === "left" ? Math.max(0, x - 1) : x;
+        const left = ctx.textAlign === "left" ? tx : ctx.textAlign === "right" ? tx - tw : tx - tw / 2;
+        if (left < lastRight + 8) continue;
+        ctx.fillText(text, tx, 60);
+        lastRight = left + tw;
       }
     }
 
